@@ -32,6 +32,8 @@
 
 **Let your local AI Agents write your year-end report.**
 
+**[✨ Try the Live Interactive Demo (Zero Install) →](https://lonelymoon87.github.io/silicon-buddy-wrapped/)**
+
 A cross-platform **Agent-Native Skill** for local Agents and Agent Harnesses: scans your local logs read-only with zero uploads, hands **only a redacted numeric summary** to the agent you're chatting with, and produces a complete offline HTML report across your local agents — featuring **9 analytical story cards**, **5 art themes**, **16+4 SBTI personas**, ready-to-share image/video exports, and a built-in local **Agent Checkup (Beta)**.
 
 <br />

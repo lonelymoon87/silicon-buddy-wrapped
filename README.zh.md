@@ -32,6 +32,8 @@
 
 **让你的 AI Agent 们给你写一份总结汇报。**
 
+**[✨ 点此体验在线交互 Demo（免安装 · 合成演示数据）→](https://lonelymoon87.github.io/silicon-buddy-wrapped/)**
+
 这是一个面向本机 Agent 以及 Agent Harness 的跨平台 **Agent-Native Skill**：纯本地只读扫描历史轨迹，**只把脱敏数字摘要交给你正在聊的 Agent 执笔**，产出你本地运行的 Agents 们的全面总结——**包含 9 类不同维度的统计图表**、**5 套异构美术皮肤**、**16+4 完整 SBTI 人格**，提供各类图文及视频格式方便分享，并内置本地 **Agent 体检（Beta）** 功能。
 
 <br />
