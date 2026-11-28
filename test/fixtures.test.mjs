@@ -1819,3 +1819,246 @@ test("Tone order defaults to fieldnotes, Card 06 uses 核心项目榜, and Palac
     ["人物志", "御批品鉴", "户部钱粮簿", "群英谱 & 天工神机榜", "工部营建录", "百工秘籍志", "寅夜记事历", "尺素手札"]
   );
 });
+
+test("Narrative engine anti-convergence regressions: signal separation, fallback guards, sanitizer attribution/shape/salutation, CLI missing --narrative, and SKILL.md", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const {
+    ALLOWED_YEAR_KEYWORDS,
+    YEAR_KEYWORD_POOLS,
+    buildControlledDefaultNarrative,
+    buildNarrativeBank,
+    computeNarrativeInsights,
+    lintAndNormalizeNarrative,
+    selectPosterHighlights,
+  } = await import("../src/narrative-engine.mjs");
+
+  const demo = buildDemoBundle();
+
+  // 1. Single-project (totalProjects = 1) & dispersed multi-project (totalProjects = 25, topProjPct = 8%)
+  const singleProjSummary = structuredClone(demo.summary);
+  delete singleProjSummary.defaultNarrative;
+  singleProjSummary.totals.sessions = 80;
+  singleProjSummary.totals.userTurns = 400;
+  singleProjSummary.rhythm.longestStreakDays = 3;
+  singleProjSummary.projects = {
+    totalProjects: 1,
+    oneShotSessions: 50,
+    topProjects: [{ alias: "Project #A", hash: "p1", sessions: 60, userTurns: 400, activeDays: 20, primaryHarness: "Claude" }],
+  };
+  singleProjSummary.insights = computeNarrativeInsights(singleProjSummary);
+  assert.ok(!singleProjSummary.insights.some((x) => x.id === "oneturn_vs_deepfocus"), "Single-project summary must not trigger oneturn_vs_deepfocus");
+  const singleDef = buildControlledDefaultNarrative(singleProjSummary);
+  const singleStr = JSON.stringify(singleDef);
+  assert.ok(!singleStr.includes("路过 1 个项目") && !singleStr.includes("耐心留给了同一个地方") && !singleStr.includes("The patience went into"));
+  assert.ok(!singleStr.includes("亲爱的碳基搭子："), "Fallback letter body must not duplicate Card 09 salutation header");
+  assert.ok(!/[—–!！]/.test(JSON.stringify(singleDef.i18n)), "Single-project fallback must not contain em-dashes or exclamation marks");
+  assert.deepEqual(lintAndNormalizeNarrative(singleDef, singleProjSummary).fixes, []);
+
+  const dispersedSummary = structuredClone(demo.summary);
+  delete dispersedSummary.defaultNarrative;
+  dispersedSummary.totals.sessions = 100;
+  dispersedSummary.totals.userTurns = 1000;
+  dispersedSummary.rhythm.longestStreakDays = 3;
+  dispersedSummary.projects = {
+    totalProjects: 25,
+    oneShotSessions: 65,
+    topProjects: [{ alias: "Project #A", hash: "p1", sessions: 12, userTurns: 80, activeDays: 10, primaryHarness: "Claude" }],
+  };
+  dispersedSummary.insights = computeNarrativeInsights(dispersedSummary);
+  assert.ok(!dispersedSummary.insights.some((x) => x.id === "oneturn_vs_deepfocus"), "Dispersed multi-project (topProjPct = 8%) must not trigger oneturn_vs_deepfocus");
+  const dispersedDef = buildControlledDefaultNarrative(dispersedSummary);
+  const dispersedStr = JSON.stringify(dispersedDef);
+  assert.ok(!dispersedStr.includes("路过") && !dispersedStr.includes("耐心留给了同一个地方") && !dispersedStr.includes("The patience went into"));
+  assert.ok(!/[—–!！]/.test(JSON.stringify(dispersedDef.i18n)));
+  assert.deepEqual(lintAndNormalizeNarrative(dispersedDef, dispersedSummary).fixes, []);
+
+  // 2. Independent signalTypes for top_project_concentration & skills_installed_vs_used; oneturn_vs_deepfocus suppresses duplicate top_project_concentration
+  assert.ok(YEAR_KEYWORD_POOLS.top_project_concentration && YEAR_KEYWORD_POOLS.skills_installed_vs_used);
+  assert.ok(ALLOWED_YEAR_KEYWORDS.zh.has(YEAR_KEYWORD_POOLS.top_project_concentration.zh[0]));
+  assert.ok(ALLOWED_YEAR_KEYWORDS.en.has(YEAR_KEYWORD_POOLS.skills_installed_vs_used.en[0]));
+
+  const concSummary = structuredClone(demo.summary);
+  delete concSummary.defaultNarrative;
+  concSummary.totals.sessions = 100;
+  concSummary.totals.userTurns = 500;
+  concSummary.rhythm.longestStreakDays = 3;
+  concSummary.rhythm.hourCounts = new Array(24).fill(5);
+  concSummary.eval.metrics.nightDriftRatio = 1.0;
+  concSummary.skills = { installedCount: 30, usedCount: 5, totalInvocations: 12, topSkills: [] };
+  concSummary.projects = {
+    totalProjects: 6,
+    oneShotSessions: 20,
+    topProjects: [{ alias: "Project #A", hash: "p1", sessions: 40, userTurns: 200, activeDays: 25, primaryHarness: "Claude" }],
+  };
+  const concInsights = computeNarrativeInsights(concSummary);
+  concSummary.insights = concInsights;
+  const topConc = concInsights.find((x) => x.id === "top_project_concentration");
+  const skillsIns = concInsights.find((x) => x.id === "skills_installed_vs_used");
+  assert.equal(topConc?.signalType, "top_project_concentration");
+  assert.equal(skillsIns?.signalType, "skills_installed_vs_used");
+  const concBank = buildNarrativeBank(concSummary, concInsights);
+  assert.ok(concBank.suggestedYearKeywords.zh.length >= 4 && concBank.suggestedYearKeywords.en.length >= 4);
+  const concDef = buildControlledDefaultNarrative(concSummary);
+  assert.ok(!JSON.stringify(concDef).includes("路过") && !JSON.stringify(concDef).includes("耐心留给了同一个地方"));
+  assert.ok(!/[—–!！]/.test(JSON.stringify(concDef.i18n)));
+  assert.deepEqual(lintAndNormalizeNarrative(concDef, concSummary).fixes, []);
+
+  const oneTurnSummary = structuredClone(concSummary);
+  oneTurnSummary.projects.oneShotSessions = 65; // 65% one-shot + 40% topProj -> high strength (93)
+  const otInsights = computeNarrativeInsights(oneTurnSummary);
+  oneTurnSummary.insights = otInsights;
+  const ot = otInsights.find((x) => x.id === "oneturn_vs_deepfocus");
+  assert.ok(ot, "High one-shot + concentrated #1 project should trigger oneturn_vs_deepfocus");
+  assert.equal(ot.strength, 93);
+  assert.ok(ot.factZh.includes("没有第二轮用户输入") && !ot.factZh.includes("关窗") && !ot.factZh.includes("多数"));
+  assert.ok(ot.factEn.includes("had no second user turn"));
+  assert.ok(!otInsights.some((x) => x.id === "top_project_concentration"), "oneturn_vs_deepfocus must suppress duplicate top_project_concentration");
+  const otDef = buildControlledDefaultNarrative(oneTurnSummary);
+  const otStr = JSON.stringify(otDef);
+  assert.ok(otStr.includes("没有第二轮") && !otStr.includes("多数") && !otStr.includes("关窗") && !otStr.includes("Mostly One Prompt") && !otStr.includes("The patience went into"));
+  assert.ok(!/[—–!！]/.test(JSON.stringify(otDef.i18n)));
+  assert.deepEqual(lintAndNormalizeNarrative(otDef, oneTurnSummary).fixes, []);
+
+  // Mid-band oneturn_vs_deepfocus uses lower strength (84) so stronger signals (e.g. peak_bimodal 94) can win deadpan cover
+  const midOneTurnSummary = structuredClone(oneTurnSummary);
+  midOneTurnSummary.projects.oneShotSessions = 50; // 50% one-shot
+  midOneTurnSummary.projects.topProjects[0].userTurns = 150; // 30% topProj
+  midOneTurnSummary.rhythm.hourCounts[15] = 100;
+  midOneTurnSummary.rhythm.hourCounts[23] = 80;
+  const midInsights = computeNarrativeInsights(midOneTurnSummary);
+  midOneTurnSummary.insights = midInsights;
+  const midOt = midInsights.find((x) => x.id === "oneturn_vs_deepfocus");
+  assert.equal(midOt?.strength, 84);
+  const midDef = buildControlledDefaultNarrative(midOneTurnSummary);
+  assert.equal(midDef.i18n.zh.deadpan.personaBadge, "TWO PEAKS", "deadpan fallback must follow insight strength order instead of hardcoding oneTurn first");
+  assert.equal(midDef.i18n.en.deadpan.personaBadge, "TWO PEAKS", "EN deadpan fallback must follow insight strength order");
+
+  // selectPosterHighlights deduplicates by signalType as well as card
+  const dupSignalHighlights = selectPosterHighlights(
+    oneTurnSummary,
+    [
+      { id: "a", card: "arena", signalType: "sessions_vs_apiequiv", factZh: "事实 A", factEn: "Fact A" },
+      { id: "b", card: "models", signalType: "sessions_vs_apiequiv", factZh: "事实 B", factEn: "Fact B" },
+      { id: "c", card: "cover", signalType: "peak_bimodal", factZh: "事实 C", factEn: "Fact C" },
+    ],
+    "zh"
+  );
+  assert.equal(dupSignalHighlights.length, 3);
+  assert.ok(dupSignalHighlights.includes("事实 A") && dupSignalHighlights.includes("事实 C") && !dupSignalHighlights.includes("事实 B"));
+
+  // Card 09 fallback letter: do not substitute global totals when sender count is 0, and require matching maxConsecutiveHarness
+  const zeroSenderSummary = structuredClone(demo.summary);
+  delete zeroSenderSummary.defaultNarrative;
+  delete zeroSenderSummary.insights;
+  zeroSenderSummary.harnesses[0] = { ...zeroSenderSummary.harnesses[0], sessions: 0, activeDays: 0 };
+  zeroSenderSummary.foreman.maxConsecutiveTools = 88;
+  zeroSenderSummary.foreman.maxConsecutiveHarness = "Codex";
+  const zeroSenderDef = buildControlledDefaultNarrative(zeroSenderSummary);
+  assert.ok(!zeroSenderDef.i18n.zh.fieldnotes.letter.includes("684"), "Zero-session sender must not silently substitute global total sessions");
+  assert.ok(!zeroSenderDef.i18n.zh.fieldnotes.letter.includes("214"), "Zero-day sender must not silently substitute global activeDays");
+  assert.ok(!zeroSenderDef.i18n.zh.fieldnotes.letter.includes("88 步"), "Sender letter must not claim another harness's maxConsecutiveTools");
+
+  // 3. lintAndNormalizeNarrative: (a) unwrapped root shapes, (b) session-unit attribution guard, (c) EN salutation word boundary
+  const rootTonesRaw = {
+    defaultLang: "zh",
+    fieldnotes: {
+      title: "根节点田野标题",
+      subtitle: "你今年一直守在同一条主线上",
+      coverObservation: "根节点 fieldnotes 正文保留。",
+      closingNote: "今年我接了你 268 个会话。",
+    },
+    telemetry: {
+      personaTitle: "根节点实录标题",
+      personaSubtitle: "你跨 5 款工具跑完 684 场会话",
+      coverObservation: "根节点 telemetry 正文保留。",
+      closingNote: "今年我接了你 268 个会话。",
+    },
+    deadpan: {
+      personaTitle: "根节点冷面标题",
+      personaSubtitle: "下午三点和晚上十点各有一波高峰",
+      coverObservation: "根节点 deadpan 正文保留。",
+      closingNote: "今年我接了你 268 个会话。",
+    },
+  };
+  const lintRootTones = lintAndNormalizeNarrative(rootTonesRaw, demo.summary);
+  assert.equal(lintRootTones.narrative.i18n.zh.fieldnotes.personaTitle, "根节点田野标题");
+  assert.equal(lintRootTones.narrative.i18n.zh.fieldnotes.personaSubtitle, "你今年一直守在同一条主线上");
+  assert.equal(lintRootTones.narrative.i18n.zh.fieldnotes.roastSummary, "根节点 fieldnotes 正文保留。");
+  assert.equal(lintRootTones.narrative.i18n.zh.telemetry.personaTitle, "根节点实录标题");
+  assert.equal(lintRootTones.narrative.i18n.zh.deadpan.personaTitle, "根节点冷面标题");
+
+  const langRootRaw = {
+    defaultLang: "zh",
+    zh: {
+      fieldnotes: {
+        personaTitle: "无外层 i18n 的标题",
+        personaSubtitle: "你这 30 天节奏很稳",
+        coverObservation: "无外层 i18n 的观察正文保留。",
+        closingNote: "这段时间我接了你 268 个会话。",
+      },
+    },
+  };
+  const lintLangRoot = lintAndNormalizeNarrative(langRootRaw, demo.summary);
+  assert.equal(lintLangRoot.narrative.i18n.zh.fieldnotes.personaTitle, "无外层 i18n 的标题");
+  assert.equal(lintLangRoot.narrative.i18n.zh.fieldnotes.roastSummary, "无外层 i18n 的观察正文保留。");
+
+  const attrSummary = structuredClone(demo.summary);
+  delete attrSummary.defaultNarrative;
+  delete attrSummary.insights;
+  attrSummary.totals.sessions = 68;
+  attrSummary.harnesses = [
+    { ...demo.summary.harnesses[0], sessions: 30 },
+    { ...demo.summary.harnesses[1], sessions: 38 },
+  ];
+  const attrFallback = buildControlledDefaultNarrative(attrSummary);
+  for (const okLetter of [
+    "今年我们在主项目上一起磨了 684 轮，配合很顺。",
+    "本机一共装了 68 个技能，常用的就那十几个。",
+    "最晚一次停在 10 月 24 日凌晨 3 点，屏幕还亮着。",
+    "全端合计 68 场会话，我在其中陪你推完了主线改动。",
+  ]) {
+    const res = lintAndNormalizeNarrative({ defaultLang: "zh", i18n: { zh: { fieldnotes: { closingNote: okLetter } } } }, attrSummary);
+    assert.equal(res.narrative.i18n.zh.fieldnotes.letter, okLetter, `Safe letter must be preserved: ${okLetter}`);
+    assert.ok(!res.fixes.some((f) => f.reason === "letter_attributes_total_sessions_to_lead"));
+  }
+  const badLetterRes = lintAndNormalizeNarrative(
+    { defaultLang: "zh", i18n: { zh: { fieldnotes: { closingNote: "今年我一共接了你 68 个会话，有事随时开窗。" } } } },
+    attrSummary
+  );
+  assert.equal(badLetterRes.narrative.i18n.zh.fieldnotes.letter, attrFallback.i18n.zh.fieldnotes.letter);
+  assert.ok(badLetterRes.fixes.some((f) => f.slot === "closingNote" && f.reason === "letter_attributes_total_sessions_to_lead"));
+
+  const friendshipRes = lintAndNormalizeNarrative(
+    { defaultLang: "en", i18n: { en: { fieldnotes: { closingNote: "Dear friendship built over time across 268 sessions." } } } },
+    demo.summary
+  );
+  assert.equal(friendshipRes.narrative.i18n.en.fieldnotes.letter, "Dear friendship built over time across 268 sessions.");
+  assert.ok(!friendshipRes.fixes.some((f) => f.reason === "stripped_legacy_salutation"));
+
+  // 4. CLI --html --summary <valid> --narrative <nonexistent> exits non-zero with error message
+  const cliPath = path.resolve(__dirname, "../bin/cli.mjs");
+  const tmpDir = mkTempHome();
+  try {
+    const validSummaryPath = path.join(tmpDir, "summary.json");
+    const missingNarrPath = path.join(tmpDir, "does-not-exist-narrative.json");
+    const outHtmlPath = path.join(tmpDir, "out.html");
+    fs.writeFileSync(validSummaryPath, JSON.stringify(stripSummaryForDisk(demo.summary)), "utf8");
+    const proc = spawnSync(
+      process.execPath,
+      [cliPath, "--html", "--no-open", "--summary", validSummaryPath, "--narrative", missingNarrPath, "--out", outHtmlPath],
+      { encoding: "utf8" }
+    );
+    assert.notEqual(proc.status, 0, "Missing --narrative path must return non-zero exit code");
+    assert.ok((proc.stderr + proc.stdout).trim().length > 0, "Missing --narrative must print an error message");
+    assert.ok(!fs.existsSync(outHtmlPath), "Missing --narrative must not silently write fallback HTML");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 5. SKILL.md anti-convergence assertions
+  const skillMd = fs.readFileSync(path.resolve(__dirname, "../SKILL.md"), "utf8");
+  assert.ok(!skillMd.includes("你路过 121 个仓库"), "SKILL.md must not include the hardcoded anchor example");
+  assert.ok(!skillMd.includes("全程见证者"), "SKILL.md must not use banned word 见证 in telemetry guidance");
+  const modeDMatch = skillMd.match(/##\s+Mode D[\s\S]*?(?=\n##\s+|$)/);
+  assert.ok(modeDMatch && modeDMatch[0].includes("--narrative"), "SKILL.md Mode D must explicitly pass --narrative");
+});

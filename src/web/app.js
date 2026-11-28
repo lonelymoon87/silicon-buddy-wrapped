@@ -75,9 +75,9 @@ function appBuildRewritePrompt(isEn, summary) {
   const periodZh = summary?.period?.labelZh || (summary?.year ? `${summary.year} 年度` : "当前周期");
   const periodEn = summary?.period?.labelEn || (summary?.year ? `${summary.year} WRAPPED` : "current");
   if (isEn) {
-    return `Using the silicon-buddy-wrapped skill, skip re-scanning and rewrite the copy for my existing "${periodEn}" report, then rebuild it. Style I want: [e.g. warmer / understated / sharper]`;
+    return `Using the silicon-buddy-wrapped skill, skip re-scanning and rewrite my existing "${periodEn}" report with fresh data angles and phrasing, then rebuild it. Optional style note (send as-is or edit): [warmer / understated / sharper]`;
   }
-  return `用硅基搭子总结（silicon-buddy-wrapped）跳过重新扫描，直接基于「${periodZh}」已有统计重写全部文案并重新生成报告。这次想要的风格：【在这里写，比如：偏文艺 / 更克制 / 更犀利】`;
+  return `用硅基搭子总结（silicon-buddy-wrapped）跳过重新扫描，基于「${periodZh}」已有统计换一组全新的数据切面与句式重写文案并重新生成报告。补充偏好（可直接发送或修改）：【更冷面犀利 / 更温和走心 / 偏极客克制】`;
 }
 
 const appState = {

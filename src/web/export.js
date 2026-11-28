@@ -978,10 +978,28 @@ function pickToneSlotFromBucket(bucket, canonicalTone) {
   return null;
 }
 
+function isPlainNarrativeObj(v) {
+  return Boolean(v && typeof v === "object" && !Array.isArray(v));
+}
+
+function hasDirectToneSlots(obj) {
+  if (!isPlainNarrativeObj(obj)) return false;
+  return Boolean(
+    isPlainNarrativeObj(obj.fieldnotes) ||
+    isPlainNarrativeObj(obj.telemetry) ||
+    isPlainNarrativeObj(obj.deadpan) ||
+    isPlainNarrativeObj(obj.warm) ||
+    isPlainNarrativeObj(obj.roast) ||
+    isPlainNarrativeObj(obj.unhinged) ||
+    isPlainNarrativeObj(obj.flex)
+  );
+}
+
 /**
  * Resolve localized tone copy with legacy key compatibility (`warm->fieldnotes`, `roast/unhinged->deadpan`, `flex->telemetry`):
  *   narrative.i18n?.[lang]?.[tone]
- *   → (lang === 'zh' ? narrative.tones?.[tone] : null)
+ *   → narrative[lang]?.[tone]
+ *   → (lang === defaultLang ? narrative.tones?.[tone] || narrative[tone] || single-slot : null)
  *   → fallbackNarrative.i18n?.[lang]?.[tone]
  *   → fieldnotes fallback
  */
@@ -1012,15 +1030,26 @@ export function resolveNarrative(narrative, fallbackNarrative, lang = "zh", tone
   const fbI18nTone = pickToneSlotFromBucket(fb.i18n?.[langKey], toneKey);
   if (fbI18nTone) fbSlot = mergeNarratives(fbSlot, fbI18nTone);
 
-  // 3) Primary narrative for target (lang, tone)
+  // 3) Primary narrative for target (lang, tone) — aligned with narrative-engine.mjs
+  const priDefaultLang = pri.defaultLang === "en" ? "en" : "zh";
+  const priDefaultTone = normalizeToneKey(pri.defaultTone);
+  const priHasTopLang = isPlainNarrativeObj(pri.zh) || isPlainNarrativeObj(pri.en);
+  const priHasDirectTones = hasDirectToneSlots(pri);
   let priSlot = null;
   const priI18nTone = pickToneSlotFromBucket(pri.i18n?.[langKey], toneKey);
   if (priI18nTone) {
     priSlot = priI18nTone;
-  } else if (langKey === "zh") {
-    const priZhTone = pickToneSlotFromBucket(pri.tones, toneKey);
-    if (priZhTone) priSlot = priZhTone;
-    else if (toneKey === "fieldnotes" && !pri.i18n && !pri.tones) priSlot = pri;
+  } else if (isPlainNarrativeObj(pri[langKey])) {
+    priSlot = pickToneSlotFromBucket(pri[langKey], toneKey);
+  } else if (langKey === priDefaultLang) {
+    const priTonesSlot = pickToneSlotFromBucket(pri.tones, toneKey);
+    if (priTonesSlot) {
+      priSlot = priTonesSlot;
+    } else if (priHasDirectTones) {
+      priSlot = pickToneSlotFromBucket(pri, toneKey);
+    } else if (toneKey === priDefaultTone && !pri.i18n && !pri.tones && !priHasTopLang) {
+      priSlot = pri;
+    }
   }
 
   return priSlot ? mergeNarratives(fbSlot, priSlot) : fbSlot;
@@ -1612,7 +1641,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
   const leadName = lead ? lead.name : (isEn ? "Your Agent" : "你的搭子");
   const letterText = n.letter || (isEn
     ? `I handled ${fmtInt(lead?.sessions || tot.sessions)} sessions across ${fmtInt(lead?.activeDays || cov.activeDays)} days ${pWordEn}. ${latest && latest.harnessName === leadName ? `Our latest stop was ${latest.time} on ${fmtMonthDay(latest.date, "en")}. ` : ""}Ready when you are.`
-    : `亲爱的碳基搭子：${pWordZh}我在你这儿接了 ${fmtInt(lead?.sessions || tot.sessions)} 个会话，前后 ${fmtInt(lead?.activeDays || cov.activeDays)} 天。${latest && latest.harnessName === leadName ? `最晚一次停在 ${fmtMonthDay(latest.date, "zh")} 凌晨 ${latest.time}。` : ""}有事随时开窗。`);
+    : `${pWordZh}我在你这儿接了 ${fmtInt(lead?.sessions || tot.sessions)} 个会话，前后 ${fmtInt(lead?.activeDays || cov.activeDays)} 天。${latest && latest.harnessName === leadName ? `最晚一次停在 ${fmtMonthDay(latest.date, "zh")} 凌晨 ${latest.time}。` : ""}有事随时开窗。`);
 
   const hideSource = Boolean(options.hideSource);
   const hasWatermark = !hideSource;

@@ -173,6 +173,27 @@ function loadSiblingLabels(summaryPath, args) {
   }
 }
 
+function loadNarrativeArg(narrativePath) {
+  if (!narrativePath) return { ok: true, narrative: null };
+  const nPath = path.resolve(narrativePath);
+  if (!fs.existsSync(nPath)) {
+    console.error(`找不到 narrative.json：${nPath}`);
+    return { ok: false, narrative: null };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(nPath, "utf8"));
+  } catch (err) {
+    console.error(`无法读取或解析 narrative.json（${nPath}）：${err?.message || String(err)}`);
+    return { ok: false, narrative: null };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    console.error(`narrative.json 格式无效（必须为 JSON 对象）：${nPath}`);
+    return { ok: false, narrative: null };
+  }
+  return { ok: true, narrative: parsed };
+}
+
 function writePrivateFileAtomic(filePath, content) {
   const target = path.resolve(filePath);
   const dir = path.dirname(target);
@@ -611,10 +632,19 @@ async function main() {
       paSummary = loadSiblingPaSummary(sPath);
       paLocalLabels = paSummary ? localLabels : null;
       checkup = buildCheckupPreview({ summary, homeDir: args.home });
-      if (args.narrative && fs.existsSync(path.resolve(args.narrative))) {
-        narrative = JSON.parse(fs.readFileSync(path.resolve(args.narrative), "utf8"));
+      const loadedNarr = loadNarrativeArg(args.narrative);
+      if (!loadedNarr.ok) {
+        process.exitCode = 1;
+        return;
       }
+      narrative = loadedNarr.narrative;
     } else {
+      const loadedNarr = loadNarrativeArg(args.narrative);
+      if (!loadedNarr.ok) {
+        process.exitCode = 1;
+        return;
+      }
+      narrative = loadedNarr.narrative;
       let collected;
       try {
         collected = await collectMergedSources(args, timeRange, { showProgress: false });
@@ -643,9 +673,6 @@ async function main() {
       writeSnapshotRun(defaultWorkDir, summary, mergedDiskLabels, paSummary);
       if (!args.noLocal) {
         checkup = buildCheckupPreview({ summary, homeDir: args.home });
-      }
-      if (args.narrative && fs.existsSync(path.resolve(args.narrative))) {
-        narrative = JSON.parse(fs.readFileSync(path.resolve(args.narrative), "utf8"));
       }
     }
 
@@ -735,10 +762,12 @@ async function main() {
     const localLabels = loadSiblingLabels(summaryPath, args);
     const paSummary = loadSiblingPaSummary(summaryPath);
     const checkup = buildCheckupPreview({ summary, homeDir: args.home });
-    let narrative = null;
-    if (args.narrative && fs.existsSync(path.resolve(args.narrative))) {
-      narrative = JSON.parse(fs.readFileSync(path.resolve(args.narrative), "utf8"));
+    const loadedNarr = loadNarrativeArg(args.narrative);
+    if (!loadedNarr.ok) {
+      process.exitCode = 1;
+      return;
     }
+    const narrative = loadedNarr.narrative;
     const { url } = await startLocalServer({
       summary,
       narrative,
@@ -761,6 +790,15 @@ async function main() {
   }
 
   // 6. Local read-only scan (and optional multi-machine --merge)
+  let preloadedNarrative = null;
+  if (!args.scanOnly) {
+    const loadedNarr = loadNarrativeArg(args.narrative);
+    if (!loadedNarr.ok) {
+      process.exitCode = 1;
+      return;
+    }
+    preloadedNarrative = loadedNarr.narrative;
+  }
   const startMs = Date.now();
   if (args.noLocal) {
     console.log(`\n🔀 开始离线合并外部脱敏扫描包（时间窗：${timeRange.labelZh}，跳过本机扫描）...\n`);
@@ -840,10 +878,7 @@ async function main() {
     return;
   }
 
-  let narrative = null;
-  if (args.narrative && fs.existsSync(path.resolve(args.narrative))) {
-    narrative = JSON.parse(fs.readFileSync(path.resolve(args.narrative), "utf8"));
-  }
+  const narrative = preloadedNarrative;
   const { url } = await startLocalServer({
     summary,
     narrative,
