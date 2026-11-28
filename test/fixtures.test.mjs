@@ -431,6 +431,13 @@ test("Local server blocks DNS rebinding Host headers and serves demo API + stati
     assert.ok(html.includes("汇总海报") && html.includes("当前卡片") && html.includes("生成预览") && html.includes('id="vmMusicList"'));
     assert.ok(html.includes("文案风格") && html.includes("视觉主题"), "Topbar must expose voice and theme group labels");
     assert.ok(html.includes("以上微调即时生效，无需保存") && html.includes("想重写全部文案？复制重写指令"), "Rewrite prompt must clarify live edits and avoid save confusion");
+    const appJsRes = await fetch(`${url}/app.js`);
+    assert.equal(appJsRes.status, 200);
+    const appJsText = await appJsRes.text();
+    assert.ok(
+      appJsText.includes("silicon-buddy-wrapped") && !appJsText.includes("SKILL.md Step 3") && !appJsText.includes("harnesses[0]"),
+      "Copied rewrite prompt must stay concise and defer schema/writing rules to SKILL.md"
+    );
     assert.ok(html.includes("关于这份报告") && html.includes("隐私说明") && html.includes("@lonelymoon87"), "About modal must use updated headings and bottom-right credit");
     assert.ok(/<section[^>]+id="paSection"[^>]*\bhidden\b/.test(html), "Cloud PA Beta section must be hidden in formal UI");
     assert.ok(!html.includes("非商业开源") && !html.includes("关于与口径"));
@@ -1467,6 +1474,7 @@ test("Controlled writing engine: insights extraction, zero-slop defaults & demo,
   assert.ok(Array.isArray(demo.summary.insights) && demo.summary.insights.length >= 4, "Demo summary must expose ranked cross-metric insights[]");
   assert.ok(demo.summary.narrativeBank?.suggestedYearKeywords?.zh?.length >= 3, "Demo summary must expose suggested ZH yearKeywords");
   assert.ok(demo.summary.narrativeBank?.suggestedYearKeywords?.en?.length >= 3, "Demo summary must expose suggested EN yearKeywords");
+  assert.equal(demo.summary.narrativeBank?.allowedYearKeywords, undefined, "Demo summary must not expose misleading allowedYearKeywords");
 
   // 1. Built-in defaults and demo copy must pass sanitizer with 0 fixes across all 3 voices × 2 languages
   const freshDefault = buildControlledDefaultNarrative(demo.summary);

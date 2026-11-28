@@ -72,15 +72,12 @@ const APP_TONE_SHORT = {
 const APP_EVAL_RANK = { red: 0, yellow: 1, green: 2 };
 
 function appBuildRewritePrompt(isEn, summary) {
-  const snapPath = summary?.snapshotPath || "~/.silicon-buddy-wrapped/summary.json";
-  const slug = summary?.reportId || summary?.period?.fileSlug || "";
-  const outHint = slug
-    ? `~/.silicon-buddy-wrapped/${slug}-agent-wrapped.html`
-    : "~/.silicon-buddy-wrapped/agent-wrapped.html";
+  const periodZh = summary?.period?.labelZh || (summary?.year ? `${summary.year} 年度` : "当前周期");
+  const periodEn = summary?.period?.labelEn || (summary?.year ? `${summary.year} WRAPPED` : "current");
   if (isEn) {
-    return `Read my existing ${snapPath} (skip re-scanning) and rewrite narrative.json following Step 3 in SKILL.md: no rigid templates, Cover about my habits (2-3 natural sentences, 25-45 words, one clear observation), and Card 09 as a fuller 3-5 sentence short note in 1st person from harnesses[0] talking directly to me using its own session count, across 3 distinct voices (fieldnotes / telemetry / deadpan) in natural US/UK English. The direction I want this time: [describe it, e.g. warmer / drier / sharper]. Then rebuild ${outHint} using --summary "${snapPath}".`;
+    return `Using the silicon-buddy-wrapped skill, skip re-scanning and rewrite the copy for my existing "${periodEn}" report, then rebuild it. Style I want: [e.g. warmer / understated / sharper]`;
   }
-  return `请直接读取 ${snapPath}（跳过重新扫描），按 SKILL.md Step 3 的创作方向重写 narrative.json：不要套固定模板，写 3 套情绪区分清晰的文风（fieldnotes 搭子手记先克制后走心 / telemetry 年度实录沉稳郑重 / deadpan 冷面吐槽偏幽默抖包袱）；封面称号优先用「……之人」、副标题带主语「你」、观察段 2–3 句讲透 1 个反差；第 09 卡切到头号主力 harnesses[0] 第一人称写一封 3–5 句短笺（有「我/你」对话感，用它自己的会话数）。这次我想要的方向：【在这里写，比如：更走心 / 更克制 / 更犀利】。写完后用 --summary "${snapPath}" 重新生成 ${outHint}。`;
+  return `用硅基搭子总结（silicon-buddy-wrapped）跳过重新扫描，直接基于「${periodZh}」已有统计重写全部文案并重新生成报告。这次想要的风格：【在这里写，比如：偏文艺 / 更克制 / 更犀利】`;
 }
 
 const appState = {

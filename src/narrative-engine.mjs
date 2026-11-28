@@ -568,7 +568,6 @@ export function buildNarrativeBank(summary, insights = null) {
   return {
     primarySignal: topSignal,
     suggestedYearKeywords: suggestions,
-    allowedYearKeywords: suggestions,
     canonicalTones: [...CANONICAL_TONES],
     defaultTone: DEFAULT_TONE,
   };
