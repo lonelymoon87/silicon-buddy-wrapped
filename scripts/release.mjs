@@ -90,5 +90,5 @@ console.log(`\n✅ Release v${nextVersion} is ready!`);
 console.log("Next steps:");
 console.log(`  1. Review CHANGELOG.md and git diff`);
 console.log(`  2. git add -A && git commit -m "chore(release): v${nextVersion}"`);
-console.log(`  3. git tag v${nextVersion}`);
-console.log(`  4. git push origin main v${nextVersion}`);
+console.log(`  3. git tag -a v${nextVersion} -m "Release v${nextVersion}"`);
+console.log(`  4. git push origin main && git push origin v${nextVersion}`);

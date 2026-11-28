@@ -35,8 +35,9 @@ Root `package.json` (`"version"`) is the only place you bump by hand (or via `re
    ```bash
    git add -A
    git commit -m "chore(release): vX.Y.Z"
-   git tag vX.Y.Z
-   git push origin main vX.Y.Z
+   git tag -a vX.Y.Z -m "Release vX.Y.Z"
+   git push origin main
+   git push origin vX.Y.Z
    ```
 
 ## GitHub Actions Automation

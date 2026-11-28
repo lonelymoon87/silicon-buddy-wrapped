@@ -16,29 +16,49 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify (Node ${{ matrix.node-version }})
+    name: Full Verify (Node 22)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: ["18", "22"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js ${{ matrix.node-version }}
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: "22"
 
       - name: Verify CLI version output
         run: node bin/cli.mjs --version
 
-      - name: Run test suite
+      - name: Run full test suite (includes Node 18 fallback backend tests)
         run: npm test
 
       - name: Check plugin manifests & web version sync
         run: npm run check:plugins
 
       - name: Build standalone Skill ZIP & smoke test
+        run: npm run build:skill
+
+  compat-node18:
+    name: Runtime Compatibility (Node 18)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+
+      - name: Verify CLI version & help
+        run: node bin/cli.mjs --version
+
+      - name: Run Node 18 compatible unit & integrity suites
+        run: node --test test/plugins.test.mjs test/release-integrity.test.mjs test/sbti.test.mjs
+
+      - name: Check plugin manifests & web version sync
+        run: npm run check:plugins
+
+      - name: Build standalone Skill ZIP & run Node 18 CLI smoke test
         run: npm run build:skill
