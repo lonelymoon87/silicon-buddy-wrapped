@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-28
+
+### Changed
+- Removed the single Chinese few-shot anchoring example from `SKILL.md`, loosened repetitive title/subtitle patterns, resolved internal `SKILL.md` contradictions (cover vs Card 09 voice scope and banned-word conflict), and required explicit `--narrative` plus fresh-angle checks in Mode D rewrites.
+
+### Fixed
+- Made `bin/cli.mjs` fail fast with a clear error when an explicit `--narrative` path is missing or contains invalid JSON, while preserving the default fallback when `--narrative` is omitted.
+- Tightened `oneturn_vs_deepfocus` with unrounded concentration and multi-project gates plus dynamic strength, separated `top_project_concentration` and `skills_installed_vs_used` signal types and keyword pools, deduplicated poster highlights by signal type, and removed hardcoded project-patience/majority clichés and single-project grammar bugs from fallback templates.
+- Made `checkLetterAttribution` session-unit-aware to prevent false fallbacks on unrelated numbers, fixed English salutation word-boundary matching, and accepted top-level unwrapped `narrative.json` shapes in both `src/narrative-engine.mjs` and `src/web/export.js`.
+
 ## [0.1.1] - 2026-11-28
 
 ### Added
@@ -28,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-machine redacted `.sbw.json` export & merge and built-in Agent Checkup (Beta).
 - Multi-harness packaging for Claude Code, Codex, DSH, and standalone Skill ZIP releases, plus interactive GitHub Pages demo.
 
-[Unreleased]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/lonelymoon87/silicon-buddy-wrapped/releases/tag/v0.1.0

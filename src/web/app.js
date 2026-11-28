@@ -61,7 +61,7 @@ import {
 const APP_SKIN_IDS = SKIN_IDS;
 const APP_AUTHOR_URL = "https://github.com/lonelymoon87";
 const APP_REPO_URL = "https://github.com/lonelymoon87/silicon-buddy-wrapped";
-const APP_VERSION = "v0.1.1";
+const APP_VERSION = "v0.1.2";
 const APP_PA_UI_ENABLED = false;
 
 const APP_TONE_SHORT = {
