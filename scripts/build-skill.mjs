@@ -65,6 +65,7 @@ if (stagePkg.scripts) {
   delete stagePkg.scripts["build:skill"];
   delete stagePkg.scripts["sync:manifests"];
   delete stagePkg.scripts["check:plugins"];
+  delete stagePkg.scripts["release:prep"];
   delete stagePkg.scripts["test"];
 }
 fs.writeFileSync(stagePkgPath, JSON.stringify(stagePkg, null, 2) + "\n", "utf8");

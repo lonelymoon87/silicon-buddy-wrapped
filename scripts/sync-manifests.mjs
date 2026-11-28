@@ -145,13 +145,47 @@ syncTextFile("packages/dsh/LICENSE", licenseText);
 const rootSkill = fs.readFileSync(path.join(ROOT, "SKILL.md"), "utf8");
 syncTextFile("plugins/silicon-buddy-wrapped/skills/silicon-buddy-wrapped/SKILL.md", rootSkill);
 
+// 6. Sync frontend version strings (src/web/app.js & src/web/index.html)
+function syncRegexFile(relPath, pattern, replacer, label) {
+  const fullPath = path.join(ROOT, relPath);
+  if (!fs.existsSync(fullPath)) {
+    if (CHECK_ONLY) {
+      drift.push(`${relPath} (missing)`);
+      return;
+    }
+    console.error(`❌ Required web source missing: ${relPath}`);
+    process.exit(1);
+  }
+  const current = fs.readFileSync(fullPath, "utf8");
+  if (!pattern.test(current)) {
+    console.error(`❌ Expected version anchor (${label}) not found in ${relPath}`);
+    process.exit(1);
+  }
+  const next = current.replace(pattern, replacer);
+  syncTextFile(relPath, next);
+}
+
+syncRegexFile(
+  "src/web/app.js",
+  /^const APP_VERSION = "v[^"]+";$/m,
+  `const APP_VERSION = "v${VERSION}";`,
+  "APP_VERSION"
+);
+
+syncRegexFile(
+  "src/web/index.html",
+  /(<span id="aboutVersion">)v[^<]+(<\/span>)/,
+  `$1v${VERSION}$2`,
+  "aboutVersion"
+);
+
 if (CHECK_ONLY) {
   if (drift.length > 0) {
-    console.error("❌ Plugin manifest / asset drift detected. Run `npm run sync:manifests`:");
+    console.error("❌ Plugin manifest / web version / asset drift detected. Run `npm run sync:manifests`:");
     for (const file of drift) console.error(`   - ${file}`);
     process.exit(1);
   }
-  console.log(`✅ All plugin manifests & assets are synced to v${VERSION} (${LICENSE}).`);
+  console.log(`✅ All plugin manifests, web versions & assets are synced to v${VERSION} (${LICENSE}).`);
 } else {
-  console.log(`✅ Synced plugin manifests & assets to v${VERSION} (${LICENSE}).`);
+  console.log(`✅ Synced plugin manifests, web versions & assets to v${VERSION} (${LICENSE}).`);
 }

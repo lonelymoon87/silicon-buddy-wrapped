@@ -52,6 +52,7 @@
     "build:skill": "node scripts/build-skill.mjs",
     "sync:manifests": "node scripts/sync-manifests.mjs",
     "check:plugins": "node scripts/sync-manifests.mjs --check",
+    "release:prep": "node scripts/release.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "keywords": [

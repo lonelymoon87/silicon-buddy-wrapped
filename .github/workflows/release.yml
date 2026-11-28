@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Release & Refresh Demo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify tag matches package.json version
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG_VER="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
+          if [ "$TAG" != "v${PKG_VER}" ]; then
+            echo "::error::Tag ${TAG} does not match package.json version v${PKG_VER}"
+            exit 1
+          fi
+          CLI_VER="$(node bin/cli.mjs --version)"
+          if [ "$CLI_VER" != "silicon-buddy-wrapped v${PKG_VER}" ]; then
+            echo "::error::CLI --version (${CLI_VER}) does not match v${PKG_VER}"
+            exit 1
+          fi
+          echo "PKG_VER=${PKG_VER}" >> "$GITHUB_ENV"
+          echo "Verified ${TAG} (${CLI_VER})"
+
+      - name: Run full test suite
+        run: npm test
+
+      - name: Check plugin manifests & web version sync
+        run: npm run check:plugins
+
+      - name: Build standalone Skill ZIP & smoke test
+        run: npm run build:skill
+
+      - name: Prepare release notes from CHANGELOG.md
+        run: |
+          node --input-type=module - <<'EOF'
+          import fs from "node:fs";
+          const ver = process.env.PKG_VER;
+          const changelog = fs.existsSync("CHANGELOG.md") ? fs.readFileSync("CHANGELOG.md", "utf8") : "";
+          const escaped = ver.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const re = new RegExp(`^## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|^\\[[A-Za-z0-9]|(?![\\s\\S]))`, "m");
+          const match = changelog.match(re);
+          const body = match ? match[1].trim() : "";
+          if (body) {
+            fs.writeFileSync("dist/release-notes.md", body + "\n", "utf8");
+          }
+          EOF
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ASSET="dist/silicon-buddy-wrapped-skill.zip"
+          TITLE="${TAG} — Silicon Buddy Wrapped"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+            if [ -s dist/release-notes.md ]; then
+              gh release edit "$TAG" --title "$TITLE" --notes-file dist/release-notes.md
+            fi
+          else
+            if [ -s dist/release-notes.md ]; then
+              gh release create "$TAG" "$ASSET" --title "$TITLE" --notes-file dist/release-notes.md
+            else
+              gh release create "$TAG" "$ASSET" --title "$TITLE" --generate-notes
+            fi
+          fi
+
+      - name: Build & deploy interactive demo to gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PAGES_DIR="dist/pages"
+          rm -rf "$PAGES_DIR"
+          mkdir -p "$PAGES_DIR"
+
+          node bin/cli.mjs --demo --html --no-open --out "${PAGES_DIR}/index.html"
+          cp assets/logo.svg "${PAGES_DIR}/favicon.svg"
+          : > "${PAGES_DIR}/.nojekyll"
+
+          if git fetch --depth=1 origin gh-pages 2>/dev/null; then
+            if git cat-file -e FETCH_HEAD:og-preview.png 2>/dev/null; then
+              git show FETCH_HEAD:og-preview.png > "${PAGES_DIR}/og-preview.png"
+            fi
+          fi
+
+          node --input-type=module - <<'EOF'
+          import fs from "node:fs";
+          const htmlPath = "dist/pages/index.html";
+          let html = fs.readFileSync(htmlPath, "utf8");
+          const metaBlock = [
+            '  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />',
+            '  <meta property="og:type" content="website" />',
+            '  <meta property="og:title" content="Silicon Buddy Wrapped — Live Interactive Demo" />',
+            '  <meta property="og:description" content="Let your local AI coding agents write your year-end report — 100% local, zero deps, 28 harnesses, 5 art themes, 16+4 SBTI & 30fps story video." />',
+            '  <meta property="og:image" content="https://lonelymoon87.github.io/silicon-buddy-wrapped/og-preview.png" />',
+            '  <meta property="og:url" content="https://lonelymoon87.github.io/silicon-buddy-wrapped/" />',
+            '  <meta name="twitter:card" content="summary_large_image" />',
+          ].join("\n");
+          if (!html.includes('property="og:title"')) {
+            html = html.replace(
+              /(<title>[^<]*<\/title>)/,
+              (m) => `${m}\n${metaBlock}`
+            );
+            fs.writeFileSync(htmlPath, html, "utf8");
+          }
+          EOF
+
+          cd "$PAGES_DIR"
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "deploy(pages): refresh interactive demo for ${TAG}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/gh-pages

@@ -58,6 +58,81 @@ test("P0 manifests: sync check passes, license is MIT, zero npx fallback in SKIL
 
   const rootSkill = fs.readFileSync(path.join(ROOT, "SKILL.md"), "utf8");
   assert.ok(!/\bnpx\b/.test(rootSkill), "SKILL.md must not instruct Agent to run npx");
+
+  const appJs = fs.readFileSync(path.join(ROOT, "src/web/app.js"), "utf8");
+  const indexHtml = fs.readFileSync(path.join(ROOT, "src/web/index.html"), "utf8");
+  assert.ok(
+    appJs.includes(`const APP_VERSION = "v${rootPkg.version}";`),
+    `src/web/app.js APP_VERSION must match v${rootPkg.version}`
+  );
+  assert.ok(
+    indexHtml.includes(`<span id="aboutVersion">v${rootPkg.version}</span>`),
+    `src/web/index.html aboutVersion must match v${rootPkg.version}`
+  );
+
+  for (const flag of ["--version", "-v"]) {
+    const cliVer = execFileSync(process.execPath, [path.join(ROOT, "bin/cli.mjs"), flag], { encoding: "utf8" }).trim();
+    assert.equal(cliVer, `silicon-buddy-wrapped v${rootPkg.version}`, `CLI ${flag} must match package.json version`);
+  }
+});
+
+test("P0 sync-manifests detects and repairs web version drift in src/web/app.js and src/web/index.html", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sbw-sync-web-"));
+  try {
+    const filesToCopy = [
+      "package.json",
+      "LICENSE",
+      "SKILL.md",
+      "assets/logo.svg",
+      ".claude-plugin/plugin.json",
+      ".claude-plugin/marketplace.json",
+      ".agents/plugins/marketplace.json",
+      "plugins/silicon-buddy-wrapped/.codex-plugin/plugin.json",
+      "plugins/silicon-buddy-wrapped/assets/logo.svg",
+      "plugins/silicon-buddy-wrapped/skills/silicon-buddy-wrapped/SKILL.md",
+      "packages/dsh/package.json",
+      "packages/dsh/icon.svg",
+      "packages/dsh/LICENSE",
+      "src/web/app.js",
+      "src/web/index.html",
+    ];
+    for (const rel of filesToCopy) {
+      const dst = path.join(tmp, rel);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, rel), dst);
+    }
+
+    const pkgPath = path.join(tmp, "package.json");
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    pkg.version = "0.9.9";
+    fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+
+    let checkErr = null;
+    try {
+      execFileSync(process.execPath, [path.join(ROOT, "scripts/sync-manifests.mjs"), "--check", "--root", tmp], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (err) {
+      checkErr = err;
+    }
+    assert.ok(checkErr && checkErr.status !== 0, "--check must fail when version drifts");
+    const stderr = String(checkErr.stderr || "");
+    assert.ok(stderr.includes("src/web/app.js"), "Drift report must include src/web/app.js");
+    assert.ok(stderr.includes("src/web/index.html"), "Drift report must include src/web/index.html");
+
+    execFileSync(process.execPath, [path.join(ROOT, "scripts/sync-manifests.mjs"), "--root", tmp], { encoding: "utf8" });
+    const afterCheck = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/sync-manifests.mjs"), "--check", "--root", tmp],
+      { encoding: "utf8" }
+    );
+    assert.match(afterCheck, /synced to v0\.9\.9/);
+    assert.ok(fs.readFileSync(path.join(tmp, "src/web/app.js"), "utf8").includes('const APP_VERSION = "v0.9.9";'));
+    assert.ok(fs.readFileSync(path.join(tmp, "src/web/index.html"), "utf8").includes('<span id="aboutVersion">v0.9.9</span>'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("P0+P1 dual-tarball isolated install: packed core and DSH bundle resolve via node_modules with zero monorepo fallback", async () => {
@@ -524,6 +599,7 @@ test("P1 DSH Client bundle enforces non-same-origin iframe sandbox, dedicated RP
   assert.equal(mod.__test.DICTIONARIES.en.panel, "Silicon Buddy");
   assert.ok(mod.__test.DICTIONARIES.zh.promptWrapped.includes("「硅基搭子总结」面板"));
   assert.ok(mod.__test.DICTIONARIES.en.promptWrapped.includes("Silicon Buddy"));
+  assert.ok(!mod.__test.DICTIONARIES.zh.promptWrapped.includes("narrative.json") && !mod.__test.DICTIONARIES.en.promptWrapped.includes("narrative.json"), "DSH handoff prompt must stay concise without exposing internal filenames");
 
   // Race test: slow real report resolves AFTER user switches to demo mode -> demo MUST remain displayed!
   let resolveSlowRealReport;

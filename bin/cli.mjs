@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { checkNodeVersion } from "../src/node-version.mjs";
 import { openBrowser } from "../src/open-browser.mjs";
 import { discoverAllHarnesses, scanAllHarnesses } from "../src/adapters/index.mjs";
@@ -15,6 +16,9 @@ import { formatEvalMarkdown, formatEvalTerminal } from "../src/eval-report.mjs";
 import { startLocalServer } from "../src/server.mjs";
 import { buildPortableHtml } from "../src/bundle-html.mjs";
 import { buildCheckupPreview, formatCheckupPreviewTerminal } from "../src/checkup-preview.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf8")).version;
 
 function parseArgs(argv) {
   const args = {
@@ -49,6 +53,7 @@ function parseArgs(argv) {
     narrative: null,
     include: null,
     home: os.homedir(),
+    version: false,
     help: false,
     argError: null,
   };
@@ -91,6 +96,7 @@ function parseArgs(argv) {
     else if (a === "--checkup") args.checkup = true;
     else if (a === "--no-open") args.noOpen = true;
     else if (a === "--no-labels") args.noLabels = true;
+    else if (a === "-v" || a === "--version") args.version = true;
     else if (a === "-h" || a === "--help") args.help = true;
     else if (VALUE_FLAGS.has(a)) {
       if (i + 1 >= argv.length) {
@@ -391,6 +397,7 @@ Wrapped 选项:
   --lang <zh|en>        指定默认输出语言（默认 zh）
   --port <num>          指定本地监听端口（默认随机空闲端口，仅监听 127.0.0.1）
   --no-open             启动服务或生成 HTML 后不自动唤起浏览器
+  -v, --version         显示当前版本号
   -h, --help            显示帮助信息
 `);
 }
@@ -405,6 +412,10 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     printHelp();
+    return;
+  }
+  if (args.version) {
+    console.log(`silicon-buddy-wrapped v${PKG_VERSION}`);
     return;
   }
   if (args.argError) {
