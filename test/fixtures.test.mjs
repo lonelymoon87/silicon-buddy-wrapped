@@ -1,0 +1,1813 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import vm from "node:vm";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import { discoverAllHarnesses, scanAllHarnesses } from "../src/adapters/index.mjs";
+import { resolveTimeRange } from "../src/adapters/utils.mjs";
+import { aggregateResults, extractLocalLabels, stripSummaryForDisk } from "../src/aggregate.mjs";
+import { buildDemoBundle } from "../src/demo.mjs";
+import { formatEvalMarkdown, formatEvalTerminal } from "../src/eval-report.mjs";
+import { startLocalServer } from "../src/server.mjs";
+import { buildPortableHtml } from "../src/bundle-html.mjs";
+import { buildViewModel } from "../src/web/export.js";
+
+function mkTempHome() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "sbw-test-"));
+}
+
+function writeJsonl(filePath, objects) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, objects.map((o) => JSON.stringify(o)).join("\n") + "\n", "utf8");
+}
+
+test("All 10 local-first adapters parse accurately with dedup, redaction, and zero credential leakage", async () => {
+  const home = mkTempHome();
+  try {
+    const SECRET_CANARY = "sk-ant-SUPERSECRET-CANARY-99999";
+    const PRIVATE_PATH_CANARY = "/Users/secret-corp-proj/internal-payroll";
+    const RAW_SENTENCE_CANARY = "这是绝不能出现在summary里的私密句子";
+
+    // 1. Claude Code (streaming dedup + 30-day history.jsonl backfill)
+    writeJsonl(path.join(home, ".claude/projects/demo-proj/sess-1.jsonl"), [
+      {
+        type: "user",
+        timestamp: "2026-11-10T18:30:00.000Z", // 02:30 next day in +08:00
+        cwd: PRIVATE_PATH_CANARY,
+        message: { role: "user", content: `谢谢你帮我修一下 bug，${RAW_SENTENCE_CANARY}` },
+      },
+      // Duplicate assistant streaming chunk with same message.id — MUST NOT double count
+      {
+        type: "assistant",
+        timestamp: "2026-11-10T18:30:05.000Z",
+        cwd: PRIVATE_PATH_CANARY,
+        message: {
+          id: "msg_dup_1",
+          role: "assistant",
+          model: "claude-opus-5-5",
+          content: [{ type: "tool_use", name: "Bash" }],
+          usage: {
+            input_tokens: 1000,
+            cache_creation_input_tokens: 2000,
+            cache_read_input_tokens: 40000,
+            output_tokens: 200,
+          },
+        },
+      },
+      {
+        type: "assistant",
+        timestamp: "2026-11-10T18:30:09.000Z",
+        cwd: PRIVATE_PATH_CANARY,
+        message: {
+          id: "msg_dup_1",
+          role: "assistant",
+          model: "claude-opus-5-5",
+          content: [
+            { type: "tool_use", name: "Edit" },
+            { type: "tool_use", name: "mcp__figma__get_design" },
+            { type: "tool_use", name: "Skill", input: { skill: "anthropic-skills:frontend-design" } },
+          ],
+          usage: {
+            input_tokens: 1000,
+            cache_creation_input_tokens: 2000,
+            cache_read_input_tokens: 40000,
+            output_tokens: 500, // Final higher output_tokens wins
+          },
+        },
+      },
+    ]);
+    fs.mkdirSync(path.join(home, ".claude/skills/frontend-design"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".claude/skills/unused-skill"), { recursive: true });
+    writeJsonl(path.join(home, ".claude/history.jsonl"), [
+      {
+        display: "不对，重写这个模块",
+        timestamp: Date.parse("2026-06-15T10:00:00.000Z"),
+        project: PRIVATE_PATH_CANARY,
+      },
+    ]);
+    // Decoy credential file that must never be touched
+    fs.writeFileSync(path.join(home, ".claude/auth.json"), JSON.stringify({ apiKey: SECRET_CANARY }));
+
+    // 2. Codex CLI (monotonic token_count dedup + non-cached input subtraction)
+    writeJsonl(path.join(home, ".codex/sessions/2026/10/20/rollout-abc.jsonl"), [
+      { type: "session_meta", timestamp: "2026-10-20T08:00:00.000Z", payload: { id: "cx1", cwd: PRIVATE_PATH_CANARY } },
+      {
+        type: "response_item",
+        timestamp: "2026-10-20T08:00:00.500Z",
+        // Developer prompt lists available skills — MUST NOT be false-counted as invoked!
+        payload: { type: "message", role: "developer", content: [{ type: "input_text", text: "Available: /skills/phantom-unused/SKILL.md" }] },
+      },
+      { type: "turn_context", timestamp: "2026-10-20T08:00:01.000Z", payload: { model: "gpt-5.4", cwd: PRIVATE_PATH_CANARY } },
+      {
+        type: "response_item",
+        timestamp: "2026-10-20T08:00:02.000Z",
+        payload: { type: "message", role: "user", content: [{ type: "input_text", text: "please fix api" }] },
+      },
+      {
+        type: "response_item",
+        timestamp: "2026-10-20T08:00:05.000Z",
+        payload: { type: "function_call", name: "exec_command", arguments: "{}" },
+      },
+      {
+        type: "event_msg",
+        timestamp: "2026-10-20T08:00:06.000Z",
+        payload: {
+          type: "token_count",
+          info: {
+            total_token_usage: { input_tokens: 10000, cached_input_tokens: 8000, output_tokens: 600, total_tokens: 10600 },
+            last_token_usage: { input_tokens: 10000, cached_input_tokens: 8000, output_tokens: 600, total_tokens: 10600 },
+          },
+        },
+      },
+      // Repeated identical total_token_usage heartbeat — must NOT double count
+      {
+        type: "event_msg",
+        timestamp: "2026-10-20T08:00:07.000Z",
+        payload: {
+          type: "token_count",
+          info: {
+            total_token_usage: { input_tokens: 10000, cached_input_tokens: 8000, output_tokens: 600, total_tokens: 10600 },
+            last_token_usage: { input_tokens: 10000, cached_input_tokens: 8000, output_tokens: 600, total_tokens: 10600 },
+          },
+        },
+      },
+    ]);
+
+    // 3. Gemini CLI
+    const gemChat = path.join(home, ".gemini/tmp/abc1234567/chats/chat-1.json");
+    fs.mkdirSync(path.dirname(gemChat), { recursive: true });
+    fs.writeFileSync(
+      gemChat,
+      JSON.stringify({
+        sessionId: "g1",
+        projectHash: "abc1234567",
+        messages: [
+          { type: "user", timestamp: "2026-09-01T09:00:00.000Z", content: "thanks build ui" },
+          {
+            type: "gemini",
+            timestamp: "2026-09-01T09:00:10.000Z",
+            model: "gemini-4-pro",
+            toolCalls: [{ name: "write_file" }],
+            tokens: { input: 3000, cached: 1000, output: 400, thoughts: 100 },
+          },
+        ],
+      })
+    );
+
+    // 4. Hermes Agent SQLite
+    fs.mkdirSync(path.join(home, ".hermes"), { recursive: true });
+    const hdb = new DatabaseSync(path.join(home, ".hermes/state.db"));
+    hdb.exec(`
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, model TEXT, cwd TEXT, started_at REAL, ended_at REAL, message_count INT, tool_call_count INT, input_tokens INT, output_tokens INT, cache_read_tokens INT, cache_write_tokens INT, reasoning_tokens INT);
+      CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, tool_name TEXT, timestamp REAL);
+    `);
+    const hTs = Date.parse("2026-08-12T12:00:00.000Z") / 1000;
+    hdb.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").run(
+      "hs1", "cli", "claude-sonnet-5", PRIVATE_PATH_CANARY, hTs, hTs + 60, 2, 3, 1500, 300, 5000, 0, 0
+    );
+    hdb.prepare("INSERT INTO messages (session_id, role, content, tool_calls, tool_name, timestamp) VALUES (?,?,?,?,?,?)").run(
+      "hs1", "user", "辛苦了，帮我跑个脚本", null, null, hTs
+    );
+    hdb.prepare("INSERT INTO messages (session_id, role, content, tool_calls, tool_name, timestamp) VALUES (?,?,?,?,?,?)").run(
+      "hs1",
+      "assistant",
+      "",
+      JSON.stringify([{ function: { name: "skill_view", arguments: JSON.stringify({ name: "humanizer" }) } }]),
+      null,
+      hTs + 10
+    );
+    hdb.close();
+
+    // 5. WorkBuddy v5.x SQLite (with session_usage)
+    fs.mkdirSync(path.join(home, ".workbuddy"), { recursive: true });
+    const wdb = new DatabaseSync(path.join(home, ".workbuddy/workbuddy.db"));
+    wdb.exec(`
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, cwd TEXT, model TEXT, created_at INT, updated_at INT, last_activity_at INT, deleted_at INT, mode TEXT);
+      CREATE TABLE session_usage (session_id TEXT PRIMARY KEY, used INT, size INT, updated_at INT, credit_json TEXT);
+    `);
+    const wTs = Date.parse("2026-11-19T14:00:00.000Z");
+    wdb.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)").run(
+      "wb1", PRIVATE_PATH_CANARY, "hunyuan-turbo", wTs, wTs + 30000, wTs + 30000, null, "craft"
+    );
+    wdb.prepare("INSERT INTO session_usage VALUES (?,?,?,?,?)").run(
+      "wb1", 2500, 128000, wTs + 30000, JSON.stringify({ inputTokens: 2000, outputTokens: 500 })
+    );
+    wdb.close();
+
+    // 6. Cursor state.vscdb (with decoy auth token in ItemTable)
+    const cursorDir = path.join(home, "Library/Application Support/Cursor/User/globalStorage");
+    fs.mkdirSync(cursorDir, { recursive: true });
+    const cdb = new DatabaseSync(path.join(cursorDir, "state.vscdb"));
+    cdb.exec(`
+      CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB);
+      CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB);
+    `);
+    cdb.prepare("INSERT INTO ItemTable VALUES (?, ?)").run("cursorAuth/accessToken", SECRET_CANARY);
+    const cTs = Date.parse("2026-07-10T11:00:00.000Z");
+    cdb.prepare("INSERT INTO cursorDiskKV VALUES (?, ?)").run(
+      "composerData:comp1",
+      JSON.stringify({ composerId: "comp1", createdAt: cTs, modelConfig: { modelName: "claude-sonnet-5" } })
+    );
+    cdb.prepare("INSERT INTO cursorDiskKV VALUES (?, ?)").run(
+      "bubbleId:comp1:b1",
+      JSON.stringify({ type: 1, createdAt: cTs, text: "great job!" })
+    );
+    cdb.close();
+
+    // 7. Antigravity plaintext transcript.jsonl + decoy encrypted .pb
+    writeJsonl(path.join(home, ".gemini/antigravity/brain/conv-1/.system_generated/logs/transcript.jsonl"), [
+      { type: "USER_INPUT", source: "USER_EXPLICIT", created_at: "2026-11-18T15:00:00.000Z", content: "写个 markdown 报告" },
+      {
+        type: "PLANNER_RESPONSE",
+        created_at: "2026-11-18T15:00:10.000Z",
+        tool_calls: [
+          { name: "read_file" },
+          { name: "write_file" },
+          { name: "call_mcp_tool", arguments: { ServerName: "canva_canva", ToolName: "edit-design" } },
+        ],
+      },
+    ]);
+    fs.writeFileSync(path.join(home, ".gemini/antigravity/brain/conv-1/secret.pb"), Buffer.from(SECRET_CANARY));
+
+    // 8. OpenClaw JSONL
+    writeJsonl(path.join(home, ".openclaw/agents/main/sessions/oc1.jsonl"), [
+      { timestamp: "2026-05-05T10:00:00.000Z", cwd: PRIVATE_PATH_CANARY, role: "user", content: "thanks check server" },
+      {
+        timestamp: "2026-05-05T10:00:05.000Z",
+        role: "assistant",
+        model: "deepseek-r1",
+        content: [{ type: "toolCall", name: "shell" }],
+        usage: { input: 1000, output: 200, cacheRead: 500 },
+      },
+    ]);
+
+    // 9. OpenCode SQLite
+    const ocDir = path.join(home, ".local/share/opencode");
+    fs.mkdirSync(ocDir, { recursive: true });
+    const odb = new DatabaseSync(path.join(ocDir, "opencode.db"));
+    odb.exec(`
+      CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INT, time_updated INT);
+      CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INT, data TEXT);
+      CREATE TABLE part (id TEXT PRIMARY KEY, session_id TEXT, data TEXT);
+    `);
+    const oTs = Date.parse("2026-04-04T09:00:00.000Z");
+    odb.prepare("INSERT INTO session VALUES (?,?,?,?)").run("ocs1", PRIVATE_PATH_CANARY, oTs, oTs + 5000);
+    odb.prepare("INSERT INTO message VALUES (?,?,?,?)").run("m1", "ocs1", oTs, JSON.stringify({ role: "user" }));
+    odb.prepare("INSERT INTO message VALUES (?,?,?,?)").run(
+      "m2",
+      "ocs1",
+      oTs + 2000,
+      JSON.stringify({ role: "assistant", modelID: "qwen3-coder", tokens: { input: 800, output: 300, cache: { read: 200, write: 0 } } })
+    );
+    odb.prepare("INSERT INTO part VALUES (?,?,?)").run("p1", "ocs1", JSON.stringify({ type: "tool", tool: "grep" }));
+    odb.close();
+
+    // 10. DSH (DeepSeek Harness zstd-compressed session.v4.jsonl.zstd + skill tool call + em-dashes)
+    const dshSessDir = path.join(home, ".dsh/sessions/--demo--/session-dsh-1");
+    fs.mkdirSync(dshSessDir, { recursive: true });
+    fs.mkdirSync(path.join(home, ".dsh/skills/dsh-helper"), { recursive: true });
+    const dshTs = Date.parse("2026-10-04T09:00:00.000Z"); // National Day holiday!
+    const dshLines = [
+      { type: "session", version: 4, id: "dsh-1", createdAt: dshTs, cwd: PRIVATE_PATH_CANARY },
+      { type: "request/header", time: dshTs + 10, data: { header: { config: { model: "deepseek-flash" } } } },
+      { type: "user/message", time: dshTs + 20, data: { content: [{ type: "text", text: "继续帮我修一下报错" }] } },
+      {
+        type: "assistant/message",
+        time: dshTs + 50,
+        data: {
+          message: { content: [{ type: "text", text: "好的——我们来一步步定位——没问题。" }] },
+          usage: { inputTokens: 900, outputTokens: 200, cacheReadTokens: 300, cacheWriteTokens: 0, totalTokens: 1400 },
+        },
+      },
+      { type: "tool/call", time: dshTs + 60, data: { name: "skill", arguments: JSON.stringify({ name: "dsh-helper" }) } },
+    ]
+      .map((o) => JSON.stringify(o))
+      .join("\n") + "\n";
+    fs.writeFileSync(path.join(dshSessDir, "session.v4.jsonl.zstd"), zlib.zstdCompressSync(Buffer.from(dshLines, "utf8")));
+
+    // Run discovery + full scan + aggregate
+    const discovered = discoverAllHarnesses(home);
+    assert.equal(discovered.filter((d) => d.detected).length, 10, "All 10 harnesses should be detected");
+
+    const results = await scanAllHarnesses({ homeDir: home, year: 2026 });
+    const summary = aggregateResults(results, { year: 2026, isDemo: false });
+
+    assert.equal(summary.harnesses.length, 10, "All 10 harnesses should appear in summary");
+
+    // Verify exact non-cached token deduplication math (+ DSH: 900 in + 200 out = 1100):
+    // Previous 9: 15200 + DSH 1100 = 16300
+    assert.equal(summary.tokens.billableNewTokens, 16300);
+    // Total cacheReadTokens: 54700 + DSH 300 = 55000
+    assert.equal(summary.tokens.cacheReadTokens, 55000);
+
+    // Verify DSH skill, holiday hit (国庆 10-04), seasons, quirks (em-dash), awards, and dual tones
+    assert.ok(summary.skills.topSkills.some((s) => s.name === "dsh-helper" && s.count === 1));
+    assert.ok(summary.holidays.hits.some((h) => h.id === "national"));
+    assert.equal(summary.seasons.length, 4);
+    assert.ok(summary.quirks.emDashCount >= 2);
+    assert.ok(summary.quirks.continueCount >= 1);
+    assert.equal(summary.awards, undefined, "Legacy awards alias of trophies must be removed");
+    assert.ok(summary.defaultNarrative.tones.deadpan.letter && summary.defaultNarrative.tones.fieldnotes.letter && summary.defaultNarrative.tones.telemetry.letter);
+
+    // Verify Claude 30-day gap warning fired
+    assert.ok(
+      summary.coverage.warnings.some((w) => w.includes("30 天")),
+      "Should transparently warn about Claude 30-day cleanup gap"
+    );
+
+    // Verify mood regex counted both polite and frustrated locally
+    assert.ok(summary.mood.politeCount >= 4);
+    assert.ok(summary.mood.frustratedCount >= 1);
+
+    // Verify Skill capture: real invocations counted, Codex developer-prompt decoy NOT counted
+    assert.ok(summary.skills.installedCount >= 2);
+    assert.ok(summary.skills.topSkills.some((s) => s.name === "frontend-design" && s.count === 1));
+    assert.ok(summary.skills.topSkills.some((s) => s.name === "humanizer" && s.count === 1));
+    assert.ok(!summary.skills.topSkills.some((s) => s.name === "phantom-unused"), "Must ignore developer prompt skill lists");
+
+    // Verify 3rd-party / MCP external tool filtering: keeps figma & canva, excludes native built-ins
+    const extNames = (summary.foreman.externalTools || []).map((t) => t.name);
+    assert.ok(extNames.includes("figma"), `Expected figma MCP tool in externalTools, got: ${JSON.stringify(extNames)}`);
+    assert.ok(extNames.includes("canva"), `Expected canva MCP tool in externalTools, got: ${JSON.stringify(extNames)}`);
+    for (const nativeTool of ["Bash", "Edit", "exec_command", "write_file", "read_file", "shell", "grep", "skill_view", "skill"]) {
+      assert.ok(!extNames.includes(nativeTool), `Native built-in tool ${nativeTool} must be excluded from externalTools`);
+    }
+
+    // Verify peakTokenDay & 算力巅峰 / Peak Burn milestone
+    assert.ok(summary.rhythm.peakTokenDay && summary.rhythm.peakTokenDay.date && summary.rhythm.peakTokenDay.billableNewTokens > 0);
+    assert.ok(summary.rhythm.peakTokenDay.shareOfPeriodPct > 0, "peakTokenDay must expose explicit shareOfPeriodPct");
+    assert.equal("sharePct" in summary.rhythm.peakTokenDay, false, "peakTokenDay should not use ambiguous sharePct");
+    assert.ok(summary.notableDays.zh.some((d) => d.id === "peak_tokens" && d.tag === "算力巅峰"), "ZH notableDays must include 算力巅峰");
+    assert.ok(summary.notableDays.en.some((d) => d.id === "peak_tokens" && d.tag === "Peak Burn"), "EN notableDays must include Peak Burn");
+
+    // Disk summary written for LLM must strip cache-savings/cache-hit & deprecated brand fields
+    const diskSummary = stripSummaryForDisk(summary);
+    for (const bannedKey of ["cacheReadTokens", "cacheWriteTokens", "totalTokensIncludingCache", "cacheHitRatio", "cacheSavedUSD", "cacheSavedCNY", "luckinCups"]) {
+      assert.equal(bannedKey in diskSummary.tokens, false, `Disk summary.tokens must not expose ${bannedKey}`);
+    }
+    assert.ok(diskSummary.tokens.billableNewTokens > 0 && diskSummary.tokens.apiEquivalentUSD >= 0);
+    assert.ok(diskSummary.harnesses.every((h) => !("cacheReadTokens" in h)), "Disk summary.harnesses must strip cacheReadTokens");
+
+    // Verify Model ranking includes provider & sharePct
+    assert.ok(summary.models.length >= 4);
+    assert.ok(summary.models[0].provider && summary.models[0].sharePct > 0);
+
+    // CRITICAL PRIVACY ASSERTION: zero secrets, zero real paths, zero raw sentences in summary.json
+    const serialized = JSON.stringify(summary);
+    assert.ok(!serialized.includes(SECRET_CANARY), "Must never leak credentials");
+    assert.ok(!serialized.includes(PRIVATE_PATH_CANARY), "Must never leak real filesystem paths");
+    assert.ok(!serialized.includes(RAW_SENTENCE_CANARY), "Must never leak raw user sentences");
+    assert.ok(summary.tokens.lotrTrilogies >= 0, "Should compute lotrTrilogies cultural anchor");
+    assert.ok(Array.isArray(summary.holidays.globalHits), "Should compute globalHolidays alongside Chinese holidays");
+    assert.equal(summary.level, undefined, "RPG level must be removed from summary");
+    assert.equal(summary.trophies, undefined, "Trophies must be removed from summary");
+    assert.equal(summary.trophiesEn, undefined, "EN trophies must be removed from summary");
+    assert.ok(Array.isArray(summary.notableDays?.zh) && summary.notableDays.zh.length >= 1, "Should compute ZH notableDays");
+    assert.ok(Array.isArray(summary.notableDays?.en) && summary.notableDays.en.length >= 1, "Should compute EN notableDays");
+    assert.ok(summary.rhythm.longestStreakStart && summary.rhythm.longestStreakEnd, "Should record longest streak date range");
+    for (const lang of ["zh", "en"]) {
+      for (const tone of ["deadpan", "fieldnotes", "telemetry"]) {
+        const slot = summary.defaultNarrative?.i18n?.[lang]?.[tone];
+        assert.ok(slot && slot.personaTitle && slot.letter, `Missing defaultNarrative.i18n.${lang}.${tone}`);
+      }
+    }
+    const defaultNarrStr = JSON.stringify(summary.defaultNarrative);
+    assert.ok(!/多核|七核|破折号受害者|赛博松鼠|铁血甲方|包工头|牛马|风扇|回本|薅穿/.test(defaultNarrStr), "Default narrative must stay cliché-free");
+    assert.ok(!/[—–!！]/.test(JSON.stringify(summary.defaultNarrative.i18n)), "Built-in copy must not contain em-dashes or exclamation marks");
+    assert.ok(!/[—–]/.test(JSON.stringify(summary.notableDays)), "Milestone copy must not contain em-dashes");
+    assert.ok(summary.defaultNarrative?.tones?.deadpan, "Top-level tones.deadpan must exist");
+
+    // v8: Eval Lab diagnostics, dynamic period, and strictly isolated localLabels
+    assert.equal(summary.period?.mode, "year");
+    assert.equal(summary.period?.displayKey, "2026");
+    assert.ok(summary.eval && summary.eval.items.length === 5, "Should compute 5 Agent Health Lab diagnostic items");
+    assert.ok(formatEvalTerminal(summary).includes("体检单"));
+    assert.ok(formatEvalMarkdown(summary).includes("| 状态 | 指标 |"));
+    const localLabels = extractLocalLabels(results, summary);
+    for (const v of Object.values(localLabels)) {
+      assert.ok(!v.includes("/") && !v.includes("\\"), `localLabels must only hold short folder basenames, got: ${v}`);
+    }
+
+    // v8: Rolling date-range filter (--from / --to) narrows fixture cleanly
+    const octRange = resolveTimeRange({ from: "2026-10-01", to: "2026-10-31" });
+    const octResults = await scanAllHarnesses({ homeDir: home, timeRange: octRange });
+    const octSummary = aggregateResults(octResults, { timeRange: octRange, isDemo: false });
+    assert.equal(octSummary.period.mode, "range");
+    assert.ok(octSummary.totals.sessions > 0 && octSummary.totals.sessions < summary.totals.sessions, "Date-range filter should narrow sessions");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Local server blocks DNS rebinding Host headers and serves demo API + static assets", async () => {
+  const bundle = buildDemoBundle();
+  const { server, url, port } = await startLocalServer({
+    summary: bundle.summary,
+    narrative: bundle.narrative,
+    port: 0,
+  });
+
+  try {
+    const resApi = await fetch(`${url}/api/data`);
+    assert.equal(resApi.status, 200);
+    const data = await resApi.json();
+    assert.equal(data.summary.isDemo, true);
+    assert.equal(data.summary.harnesses.length, 5);
+
+    const resHtml = await fetch(`${url}/`);
+    assert.equal(resHtml.status, 200);
+    const html = await resHtml.text();
+    assert.ok(html.includes("硅基搭子总结"));
+    assert.ok(html.includes('id="evalModal"') && html.includes('id="aboutModal"') && html.includes('id="posterModal"'));
+    assert.ok(html.includes('id="hideSourceToggle"') && !html.includes('id="hideMoodToggle"'));
+    assert.ok(html.includes('id="exportWideBentoBtn"') && html.includes('id="exportLongReceiptBtn"'), "16:9 wide bento & 58mm long receipt buttons must be present");
+    assert.ok(html.includes("Agent 体检") && html.includes("Beta"));
+    assert.ok(html.includes("汇总海报") && html.includes("当前卡片") && html.includes("生成预览") && html.includes('id="vmMusicList"'));
+    assert.ok(html.includes("文案风格") && html.includes("视觉主题"), "Topbar must expose voice and theme group labels");
+    assert.ok(html.includes("以上微调即时生效，无需保存") && html.includes("想重写全部文案？复制重写指令"), "Rewrite prompt must clarify live edits and avoid save confusion");
+    assert.ok(html.includes("关于这份报告") && html.includes("隐私说明") && html.includes("@lonelymoon87"), "About modal must use updated headings and bottom-right credit");
+    assert.ok(/<section[^>]+id="paSection"[^>]*\bhidden\b/.test(html), "Cloud PA Beta section must be hidden in formal UI");
+    assert.ok(!html.includes("非商业开源") && !html.includes("关于与口径"));
+    assert.ok(!/小红书|朋友圈|单卡沉浸|本机直出/.test(html), "v10 shell HTML must stay brand-neutral and free of boilerplate");
+    // Zero external CDN / analytics scripts
+    assert.ok(!/https?:\/\/(fonts\.googleapis|cdn\.|www\.googletagmanager|unpkg\.com)/i.test(html));
+
+    // DNS rebinding Host header check via raw http request
+    const http = await import("node:http");
+    const status = await new Promise((resolve, reject) => {
+      const req = http.request(
+        { hostname: "127.0.0.1", port, path: "/api/data", headers: { Host: "evil.example.com" } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        }
+      );
+      req.on("error", reject);
+      req.end();
+    });
+    assert.equal(status, 403, "Non-local Host header must be rejected with 403");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test("Portable single-file HTML bundle has zero external links, zero ESM imports, valid IIFE syntax, and preserves $$ / $&", () => {
+  const bundle = buildDemoBundle();
+  bundle.narrative.tones.deadpan.roastSummary += " 价格测试 $$100 与 $& 原样保留";
+  const html = buildPortableHtml(bundle);
+  assert.ok(html.includes("window.__WRAPPED_DATA__"));
+  assert.ok(html.includes("$$100 与 $& 原样保留"), "Must not corrupt $$ or $& during String.replace");
+  assert.ok(!/<link[^>]+rel=["']stylesheet["']/i.test(html), "All Core stylesheets must be inlined");
+  assert.ok(html.includes('[data-theme="acid"]') && html.includes('[data-theme="risograph"]') && html.includes('[data-theme="guofeng"]'), "All 5 visual themes must be inlined in styles");
+  assert.ok(!/<script[^>]+type=["']module["']/i.test(html), "Must not use type=module so file:// works cleanly");
+  assert.ok(!/^\s*import\s+[\s\S]*?from\s+["']\.\//m.test(html), "Must strip relative ESM imports");
+  assert.ok(!/https?:\/\/(fonts\.googleapis|cdn\.|unpkg\.com)/i.test(html), "Must have zero external CDNs");
+  assert.ok(html.includes('data-theme="receipt"'), "Default skin must be receipt (热敏小票)");
+  assert.ok(!html.includes('id="watermarkToggle"'), "Footer credit toggle must be removed");
+  assert.ok(html.includes('id="themeReceiptBtn"') && html.includes('id="themeInkBtn"'), "Core theme swatch buttons must be present");
+  assert.ok(!html.includes('id="themeMoyueBtn"'), "Moyue swatch button must be removed");
+  assert.ok(html.includes('id="toneDeadpanBtn"') && html.includes('id="toneFieldnotesBtn"') && html.includes('id="toneTelemetryBtn"'), "3 canonical tone buttons must be present");
+  assert.ok(!html.includes('id="toneUnhingedBtn"'), "Legacy unhinged tone button must be removed");
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.equal(scripts.length, 1, "Must bundle into exactly one inline <script>");
+  assert.doesNotThrow(() => new vm.Script(scripts[0][1], { filename: "portable.js" }));
+
+  // Lean summary.json (without defaultNarrative/seasons/holidays/quirks) must hydrate lazily
+  const { defaultNarrative: _dn, seasons: _se, holidays: _ho, quirks: _qu, ...lean } = bundle.summary;
+  const leanHtml = buildPortableHtml({ summary: lean, narrative: null });
+  assert.ok(leanHtml.includes('"defaultNarrative"'), "buildPortableHtml must lazily hydrate defaultNarrative for lean summaries");
+
+  // View model invariants (GitHub attribution toggle, letter without P.S., symmetric date range, updated subtitles, no card captions)
+  const vmDefaultZh = buildViewModel({ summary: bundle.summary, narrative: bundle.narrative, lang: "zh", tone: "deadpan", theme: "receipt", options: {} });
+  assert.equal(vmDefaultZh.footRight, "由 silicon-buddy-wrapped skill 生成");
+  const vmDefaultEn = buildViewModel({ summary: bundle.summary, narrative: bundle.narrative, lang: "en", tone: "deadpan", theme: "receipt", options: {} });
+  assert.equal(vmDefaultEn.footRight, "Generated by silicon-buddy-wrapped skill");
+  const vmHiddenSrc = buildViewModel({ summary: bundle.summary, narrative: bundle.narrative, lang: "zh", tone: "deadpan", theme: "receipt", options: { hideSource: true } });
+  assert.equal(vmHiddenSrc.footRight, "");
+  assert.ok(html.includes('id="exportWideBentoBtn"') && html.includes('id="exportLongReceiptBtn"') && html.includes('id="posterModeControl"') && html.includes('id="posterCopyCaptionBtn"'), "Single-image wide bento & 58mm receipt modal controls must be bundled");
+  assert.ok(html.includes('id="videoMusicSelect"') && html.includes('id="videoMusicPreviewBtn"') && html.includes('id="videoMusicImportBtn"'), "Multi-style video music controls must be bundled");
+  assert.equal(vmDefaultZh.letter.title, "致亲爱的碳基搭子");
+  assert.equal(vmDefaultZh.letter.ps, "");
+  assert.equal(vmDefaultZh.arena.sub, "按真实会话与对话轮次排位");
+  assert.equal(vmDefaultZh.models.title, "模型封神榜");
+  assert.equal(vmDefaultZh.models.sectionLabel, "上榜模型");
+  assert.equal(vmDefaultZh.projects.title, "核心项目榜");
+  assert.equal(vmDefaultZh.projects.projsLabel, "投入最深项目");
+  assert.equal(vmDefaultZh.toolkit.title, "工具技能榜");
+  assert.ok(vmDefaultZh.toolkit.bannerLead.includes("单次会话最长调用工具"));
+  assert.ok(vmDefaultZh.toolkit.bannerSub.includes("本机启用技能与工具") && !vmDefaultZh.toolkit.bannerSub.includes("/"));
+  assert.equal(vmDefaultZh.milestones.sub, "值得纪念的日子");
+  assert.equal(vmDefaultZh.milestones.gridLabel, "纪念日");
+  assert.ok(vmDefaultZh.receipt.heroLabel.includes("消耗词元"));
+  assert.ok(vmDefaultZh.receipt.badge.includes("抵得上") && !vmDefaultZh.receipt.badge.includes("翻完"));
+  assert.equal(vmDefaultZh.receipt.rows[vmDefaultZh.receipt.rows.length - 2][0], "主力搭子");
+  assert.equal(vmDefaultZh.receipt.rows[vmDefaultZh.receipt.rows.length - 1][0], "主力模型");
+  assert.equal(vmDefaultZh.trophies, undefined);
+  assert.equal(vmDefaultZh.level, undefined);
+  assert.equal(vmDefaultZh.receipt.caption, "");
+  assert.equal(vmDefaultZh.arena.caption, "");
+  assert.equal(vmDefaultZh.models.caption, "");
+  assert.equal(vmDefaultZh.projects.caption, "");
+  assert.equal(vmDefaultZh.toolkit.caption, "");
+  assert.equal(vmDefaultZh.milestones.caption, "");
+  assert.deepEqual(vmDefaultZh.captions, {});
+  assert.equal(vmDefaultZh.projects.tip, undefined);
+  assert.ok(!vmDefaultZh.milestones.stats.includes("峰值时刻"), "milestones stats should omit single-day peak hour");
+  assert.match(vmDefaultZh.exactRange, /^\d{4}\.\d{2}\.\d{2}\s+–\s+\d{4}\.\d{2}\.\d{2}$/);
+  assert.match(vmDefaultZh.footLeft, /\d{4}\.\d{2}\.\d{2}\s+–\s+\d{4}\.\d{2}\.\d{2}$/);
+  assert.ok(vmDefaultZh.toolkit.note.includes("不统计各 Harness 原生自带工具"), "Card 06 must show native-tool exclusion note");
+  assert.ok(vmDefaultZh.letter.sign.includes(vmDefaultZh.letter.harnessName), "Letter sign-off must include sender agent name");
+
+  // Generic custom letterSign without sender name must automatically append the FROM harness name
+  const customSignNarr = structuredClone(bundle.narrative);
+  customSignNarr.i18n.zh.fieldnotes.letterSign = "替你翻了翻日历的搭子";
+  const vmSignSync = buildViewModel({ summary: bundle.summary, narrative: customSignNarr, lang: "zh", tone: "fieldnotes", theme: "receipt", options: {} });
+  assert.equal(vmSignSync.letter.sign, `替你翻了翻日历的搭子 · ${vmSignSync.letter.harnessName}`);
+
+  const vmHiddenSourceEn = buildViewModel({
+    summary: bundle.summary,
+    narrative: bundle.narrative,
+    lang: "en",
+    tone: "warm", // legacy key must seamlessly remap to fieldnotes
+    theme: "receipt",
+    options: { hideSource: true },
+  });
+  assert.equal(vmHiddenSourceEn.footRight, "");
+  assert.equal(vmHiddenSourceEn.letter.title, `From: Claude Code · Re: ${bundle.summary.year}`);
+  assert.equal(vmHiddenSourceEn.letter.ps, "");
+});
+
+test("Family & extra adapters (18 new + upgraded WorkBuddy/Cursor/Antigravity/DSH) parse accurately with dedup & zero leakage", async () => {
+  const home = mkTempHome();
+  try {
+    const SECRET_CANARY = "sk-family-SUPERSECRET-88888";
+    const PRIVATE_PATH_CANARY = "/Users/secret-corp-proj/top-secret-alpha";
+    const RAW_SENTENCE_CANARY = "这是绝不能出现在summary里的家族测试密文";
+
+    // A. Upgraded WorkBuddy JSONL (`providerData.rawUsage` dedup across repeated items) + CodeBuddy sibling
+    writeJsonl(path.join(home, ".workbuddy/projects/p1/wb-local.jsonl"), [
+      {
+        type: "message",
+        id: "u1",
+        sessionId: "wb-sess-1",
+        timestamp: "2026-08-01T10:00:00.000Z",
+        cwd: PRIVATE_PATH_CANARY,
+        role: "user",
+        content: `谢谢帮我改代码，${RAW_SENTENCE_CANARY}`,
+      },
+      {
+        type: "function_call",
+        id: "fc1",
+        callId: "call_1",
+        sessionId: "wb-sess-1",
+        timestamp: "2026-08-01T10:00:02.000Z",
+        name: "mcp__github__list_prs",
+        providerData: {
+          messageId: "resp_wb_1",
+          requestModelName: "claude-sonnet-5",
+          rawUsage: { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 500 },
+        },
+      },
+      // Repeated rawUsage for same providerData.messageId — MUST deduplicate!
+      {
+        type: "message",
+        id: "a1",
+        sessionId: "wb-sess-1",
+        timestamp: "2026-08-01T10:00:04.000Z",
+        role: "assistant",
+        content: "已处理",
+        providerData: {
+          messageId: "resp_wb_1",
+          requestModelName: "claude-sonnet-5",
+          rawUsage: { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 500 },
+        },
+      },
+    ]);
+
+    writeJsonl(path.join(home, ".codebuddy/projects/p1/cb-1.jsonl"), [
+      { type: "message", sessionId: "cb1", timestamp: "2026-08-02T10:00:00.000Z", cwd: PRIVATE_PATH_CANARY, role: "user", content: "thanks refactor" },
+      {
+        type: "message",
+        sessionId: "cb1",
+        timestamp: "2026-08-02T10:00:05.000Z",
+        role: "assistant",
+        content: "done",
+        providerData: { messageId: "cb_m1", requestModelName: "deepseek-r1", rawUsage: { input_tokens: 600, output_tokens: 200 } },
+      },
+    ]);
+
+    // B. Upgraded Cursor (`bubbleId` tokenCount + `~/.cursor/projects/*/agent-transcripts/*.jsonl` dedup)
+    const cursorDir = path.join(home, "Library/Application Support/Cursor/User/globalStorage");
+    fs.mkdirSync(cursorDir, { recursive: true });
+    const cdb = new DatabaseSync(path.join(cursorDir, "state.vscdb"));
+    cdb.exec("CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB); CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB);");
+    cdb.prepare("INSERT INTO ItemTable VALUES (?, ?)").run("cursorAuth/accessToken", SECRET_CANARY);
+    const cTs = Date.parse("2026-08-03T11:00:00.000Z");
+    cdb.prepare("INSERT INTO cursorDiskKV VALUES (?, ?)").run(
+      "composerData:comp-ide",
+      JSON.stringify({ composerId: "comp-ide", createdAt: cTs, modelConfig: { modelName: "gpt-5.4" } })
+    );
+    cdb.prepare("INSERT INTO cursorDiskKV VALUES (?, ?)").run(
+      "bubbleId:comp-ide:b1",
+      JSON.stringify({ type: 1, createdAt: cTs, text: "please help" })
+    );
+    cdb.prepare("INSERT INTO cursorDiskKV VALUES (?, ?)").run(
+      "bubbleId:comp-ide:b2",
+      JSON.stringify({ type: 2, createdAt: cTs + 5000, modelInfo: { modelName: "gpt-5.4" }, tokenCount: { inputTokens: 700, outputTokens: 150 } })
+    );
+    cdb.close();
+    // Duplicate IDE transcript (must be skipped) + distinct CLI transcript (must be counted)
+    writeJsonl(path.join(home, ".cursor/projects/demo-repo/agent-transcripts/comp-ide.jsonl"), [
+      { role: "user", timestamp: "2026-08-03T11:00:00.000Z", message: { content: "duplicate" } },
+    ]);
+    writeJsonl(path.join(home, ".cursor/projects/demo-repo/agent-transcripts/cli-only-1.jsonl"), [
+      { role: "user", timestamp: "2026-08-04T11:00:00.000Z", message: { content: "run tests" } },
+      { role: "assistant", timestamp: "2026-08-04T11:00:05.000Z", message: { content: [{ type: "tool_use", name: "mcp__linear__list_issues" }] } },
+    ]);
+
+    // C. Upgraded Antigravity (`conversation_summaries.db` workspace mapping + nested subagent exclusion)
+    fs.mkdirSync(path.join(home, ".gemini/antigravity"), { recursive: true });
+    const agdb = new DatabaseSync(path.join(home, ".gemini/antigravity/conversation_summaries.db"));
+    agdb.exec("CREATE TABLE conversation_summaries (conversation_id TEXT, workspace_uris TEXT, nesting_depth INT);");
+    agdb.prepare("INSERT INTO conversation_summaries VALUES (?,?,?)").run("main-conv", JSON.stringify([`file://${PRIVATE_PATH_CANARY}`]), 0);
+    agdb.prepare("INSERT INTO conversation_summaries VALUES (?,?,?)").run("sub-conv", JSON.stringify([`file://${PRIVATE_PATH_CANARY}`]), 1);
+    agdb.close();
+    writeJsonl(path.join(home, ".gemini/antigravity/brain/main-conv/.system_generated/logs/transcript.jsonl"), [
+      { type: "USER_INPUT", source: "USER_EXPLICIT", created_at: "2026-08-05T09:00:00.000Z", content: "build feature" },
+      { type: "PLANNER_RESPONSE", created_at: "2026-08-05T09:00:10.000Z", tool_calls: [{ name: "read_file" }] },
+    ]);
+    writeJsonl(path.join(home, ".gemini/antigravity/brain/sub-conv/.system_generated/logs/transcript.jsonl"), [
+      { type: "USER_INPUT", source: "USER_EXPLICIT", created_at: "2026-08-05T09:00:02.000Z", content: "nested prompt should not count as user turn" },
+    ]);
+
+    // D. Upgraded DSH (`.v4.` + unversioned duplicate file dedup)
+    const dshDir = path.join(home, ".dsh/sessions/proj/s1");
+    fs.mkdirSync(dshDir, { recursive: true });
+    const dshBody = [
+      { type: "session", id: "dsh-dedup", createdAt: Date.parse("2026-08-06T09:00:00.000Z"), cwd: PRIVATE_PATH_CANARY },
+      { type: "request/context", data: { model: "deepseek-chat" } },
+      { type: "user/message", time: Date.parse("2026-08-06T09:00:01.000Z"), data: { content: "hi" } },
+      { type: "assistant/message", time: Date.parse("2026-08-06T09:00:05.000Z"), data: { usage: { inputTokens: 400, outputTokens: 100 } } },
+    ].map((o) => JSON.stringify(o)).join("\n") + "\n";
+    fs.writeFileSync(path.join(dshDir, "session.jsonl"), dshBody);
+    fs.writeFileSync(path.join(dshDir, "session.v4.jsonl"), dshBody); // MUST be skipped
+
+    // E. OpenCode family siblings: ZCode (with real_user filter + folded cache), MiMo Code, Kilo Code
+    function mkOpenCodeDb(dbPath, { model, origin = "real_user", folded = false }) {
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+      const db = new DatabaseSync(dbPath);
+      db.exec(`
+        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, parent_id TEXT, time_created INT, time_updated INT);
+        CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INT, data TEXT);
+        CREATE TABLE part (id TEXT PRIMARY KEY, session_id TEXT, message_id TEXT, time_created INT, data TEXT);
+      `);
+      const ts = Date.parse("2026-08-07T09:00:00.000Z");
+      db.prepare("INSERT INTO session VALUES (?,?,?,?,?)").run("s1", PRIVATE_PATH_CANARY, null, ts, ts + 4000);
+      db.prepare("INSERT INTO message VALUES (?,?,?,?)").run("mu1", "s1", ts, JSON.stringify({ role: "user", semantics: { origin } }));
+      if (origin === "real_user") {
+        // Hidden injected system reminder in ZCode must be ignored
+        db.prepare("INSERT INTO message VALUES (?,?,?,?)").run("mu_sys", "s1", ts + 500, JSON.stringify({ role: "user", semantics: { origin: "reminder" } }));
+      }
+      const tokens = folded
+        ? { input: 1000, output: 200, cache: { read: 600, write: 0 }, total: 1200 } // folded: 400 uncached + 600 cacheRead + 200 out
+        : { input: 500, output: 150, cache: { read: 100, write: 0 } };
+      db.prepare("INSERT INTO message VALUES (?,?,?,?)").run("ma1", "s1", ts + 1000, JSON.stringify({ role: "assistant", modelID: model, tokens }));
+      db.prepare("INSERT INTO part VALUES (?,?,?,?,?)").run("p1", "s1", "ma1", ts + 1500, JSON.stringify({ type: "tool", tool: "skill", state: { input: { skill: "code-review" } } }));
+      db.close();
+    }
+    mkOpenCodeDb(path.join(home, ".zcode/cli/db/db.sqlite"), { model: "glm-5", origin: "real_user", folded: true });
+    mkOpenCodeDb(path.join(home, ".local/share/mimocode/mimocode.db"), { model: "mimo-v2", origin: null });
+    mkOpenCodeDb(path.join(home, ".local/share/kilo/kilo.db"), { model: "claude-sonnet-5", origin: null });
+
+    // F. Claude-format domestic family: Qoder, Qoder CN, 千问办公 (migration cross-file dedup!)
+    const qRowUser = { type: "user", uuid: "u-shared-1", sessionId: "qw-s1", timestamp: "2026-08-08T09:00:00.000Z", cwd: PRIVATE_PATH_CANARY, message: { role: "user", content: "写周报" } };
+    const qRowAsst = { type: "assistant", sessionId: "qw-s1", timestamp: "2026-08-08T09:00:05.000Z", cwd: PRIVATE_PATH_CANARY, message: { id: "qw-a1", role: "assistant", model: "qwen3-max", content: [{ type: "text", text: "好的" }] } };
+    writeJsonl(path.join(home, ".qoder/projects/p1/q1.jsonl"), [{ ...qRowUser, sessionId: "q1", uuid: "qu1" }, { ...qRowAsst, sessionId: "q1" }]);
+    writeJsonl(path.join(home, ".qoder-cn/projects/p1/qcn1.jsonl"), [{ ...qRowUser, sessionId: "qcn1", uuid: "qcnu1" }, { ...qRowAsst, sessionId: "qcn1" }]);
+    // Same session migrated between .qoderworkcn and .qwenworkcn — must deduplicate to 1 user turn!
+    writeJsonl(path.join(home, ".qwenworkcn/projects/p1/qw1.jsonl"), [qRowUser, qRowAsst]);
+    writeJsonl(path.join(home, ".qoderworkcn/projects/p1/qw1.jsonl"), [qRowUser, qRowAsst]);
+
+    // G. Pi runtime family: Pi + MiniMax Code
+    writeJsonl(path.join(home, ".pi/agent/sessions/pi-1.jsonl"), [
+      { type: "session", id: "pi1", cwd: PRIVATE_PATH_CANARY },
+      { type: "model_change", modelId: "claude-sonnet-5" },
+      { type: "message", id: "pm1", timestamp: "2026-08-09T09:00:00.000Z", message: { role: "user", content: "hello pi" } },
+      { type: "message", id: "pm2", timestamp: "2026-08-09T09:00:05.000Z", message: { role: "assistant", content: [{ type: "toolCall", name: "bash" }], usage: { input: 300, output: 100 } } },
+    ]);
+    writeJsonl(path.join(home, ".minimax/v2/sessions/mm-1/ledger.jsonl"), [
+      { kind: "session.created", sessionId: "mm1", record: { workspaceDir: PRIVATE_PATH_CANARY, title: "Feature" } },
+      {
+        kind: "message.pi_history_appended",
+        sessionId: "mm1",
+        eventId: "ev1",
+        timestamp: "2026-08-10T09:00:00.000Z",
+        messages: [
+          { role: "user", content: "build minimax", timestamp: "2026-08-10T09:00:00.000Z" },
+          { role: "assistant", model: "minimax-m2", content: "ok", timestamp: "2026-08-10T09:00:05.000Z", usage: { input: 450, output: 120 } },
+        ],
+      },
+    ]);
+
+    // H. Extra 9 local-first CLI / IDE harnesses
+    // 1. Factory Droid
+    writeJsonl(path.join(home, ".factory/sessions/d1.jsonl"), [
+      { type: "session_start", id: "dr1", cwd: PRIVATE_PATH_CANARY },
+      { type: "message", timestamp: "2026-08-11T09:00:00.000Z", message: { role: "user", content: [{ type: "text", text: "fix build" }] } },
+      { type: "message", timestamp: "2026-08-11T09:00:05.000Z", message: { role: "assistant", content: [{ type: "tool_use", name: "Edit" }] } },
+    ]);
+    fs.writeFileSync(
+      path.join(home, ".factory/sessions/d1.settings.json"),
+      JSON.stringify({ model: "claude-opus-5", tokenUsage: { inputTokens: 800, outputTokens: 200, thinkingTokens: 50, cacheReadTokens: 100 } })
+    );
+
+    // 2. Kiro CLI
+    fs.mkdirSync(path.join(home, ".kiro/sessions/cli"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".kiro/sessions/cli/k1.json"),
+      JSON.stringify({
+        session_id: "kiro1",
+        cwd: PRIVATE_PATH_CANARY,
+        created_at: "2026-08-12T09:00:00.000Z",
+        session_state: { conversation_metadata: { user_turn_metadatas: [{ end_timestamp: "2026-08-12T09:00:10.000Z", model: "claude-sonnet-5" }] } },
+      })
+    );
+    writeJsonl(path.join(home, ".kiro/sessions/cli/k1.jsonl"), [
+      { kind: "Prompt", data: { content: "write test" } },
+      { kind: "AssistantMessage", data: { content: [{ kind: "toolUse", data: { name: "fs_write" } }] } },
+    ]);
+
+    // 3. Kimi Code
+    writeJsonl(path.join(home, ".kimi/sessions/proj/ks1/wire.jsonl"), [
+      { type: "TurnBegin", timestamp: "2026-08-13T09:00:00.000Z", payload: { user_input: "optimize sql" } },
+      { type: "usage.record", usage_scope: "turn", timestamp: "2026-08-13T09:00:05.000Z", model: "kimi-code/kimi-k2.6", usage: { input_other: 500, output: 150, input_cache_read: 200 } },
+    ]);
+
+    // 4. Qwen Code
+    writeJsonl(path.join(home, ".qwen/projects/proj/chats/qc1.jsonl"), [
+      { type: "user", timestamp: "2026-08-14T09:00:00.000Z", cwd: PRIVATE_PATH_CANARY, content: "explain code" },
+      { type: "assistant", timestamp: "2026-08-14T09:00:05.000Z", model: "qwen3-coder", usageMetadata: { promptTokenCount: 700, cachedContentTokenCount: 200, candidatesTokenCount: 180, thoughtsTokenCount: 40 } },
+    ]);
+
+    // 5. Grok Build
+    writeJsonl(path.join(home, ".grok/sessions/%2FUsers%2Fdemo%2Fapp/g1/updates.jsonl"), [
+      { params: { sessionId: "gr1", _meta: { agentTimestampMs: Date.parse("2026-08-15T09:00:00.000Z") }, update: { sessionUpdate: "user_message_chunk", _meta: { promptIndex: 0 }, content: { text: "ship it" } } } },
+      { params: { sessionId: "gr1", _meta: { agentTimestampMs: Date.parse("2026-08-15T09:00:05.000Z"), eventId: "e1" }, update: { sessionUpdate: "turn_completed", usage: { modelUsage: { "grok-4": { inputTokens: 600, outputTokens: 200 } } } } } },
+    ]);
+
+    // 6. Copilot CLI
+    fs.mkdirSync(path.join(home, ".copilot"), { recursive: true });
+    const copdb = new DatabaseSync(path.join(home, ".copilot/session-store.db"));
+    copdb.exec("CREATE TABLE sessions (id TEXT, cwd TEXT); CREATE TABLE turns (id INT, session_id TEXT, user_message TEXT, timestamp TEXT);");
+    copdb.prepare("INSERT INTO sessions VALUES (?,?)").run("cp1", PRIVATE_PATH_CANARY);
+    copdb.prepare("INSERT INTO turns VALUES (?,?,?,?)").run(1, "cp1", "how to rebase", "2026-08-16T09:00:00.000Z");
+    copdb.close();
+
+    // 7. Goose
+    fs.mkdirSync(path.join(home, ".local/share/goose/sessions"), { recursive: true });
+    const gdb = new DatabaseSync(path.join(home, ".local/share/goose/sessions/sessions.db"));
+    gdb.exec("CREATE TABLE sessions (id TEXT, working_dir TEXT, model_config_json TEXT, created_at TEXT, accumulated_input_tokens INT, accumulated_output_tokens INT, accumulated_total_tokens INT);");
+    gdb.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?)").run("gs1", PRIVATE_PATH_CANARY, JSON.stringify({ model_name: "claude-sonnet-5" }), "2026-08-17T09:00:00.000Z", 500, 150, 650);
+    gdb.close();
+
+    // 8. Amp
+    const ampDir = path.join(home, ".local/share/amp/threads");
+    fs.mkdirSync(ampDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(ampDir, "T-amp1.json"),
+      JSON.stringify({
+        id: "T-amp1",
+        cwd: PRIVATE_PATH_CANARY,
+        messages: [{ role: "user", timestamp: "2026-08-18T09:00:00.000Z", content: "refactor auth" }],
+        usageLedger: { events: [{ id: "e1", timestamp: "2026-08-18T09:00:05.000Z", model: "claude-opus-5", tokens: { inputTokens: 400, outputTokens: 120 } }] },
+      })
+    );
+
+    // 9. Zed
+    fs.mkdirSync(path.join(home, "Library/Application Support/Zed/threads"), { recursive: true });
+    const zdb = new DatabaseSync(path.join(home, "Library/Application Support/Zed/threads/threads.db"));
+    zdb.exec("CREATE TABLE threads (id TEXT, created_at TEXT, folder_paths TEXT, parent_id TEXT);");
+    zdb.prepare("INSERT INTO threads VALUES (?,?,?,?)").run("zt1", "2026-08-19T09:00:00.000Z", JSON.stringify([PRIVATE_PATH_CANARY]), null);
+    zdb.prepare("INSERT INTO threads VALUES (?,?,?,?)").run("zt-sub", "2026-08-19T09:01:00.000Z", JSON.stringify([PRIVATE_PATH_CANARY]), "zt1"); // sub-thread ignored
+    zdb.close();
+
+    const discovered = discoverAllHarnesses(home);
+    assert.equal(discovered.filter((d) => d.kind !== "pa").length, 28, "Registry should expose all 28 local-first harnesses");
+    assert.equal(discovered.filter((d) => d.kind === "pa").length, 2, "Registry should expose 2 Cloud PA (Beta) adapters");
+    const detectedIds = discovered.filter((d) => d.detected).map((d) => d.id);
+    assert.equal(detectedIds.length, 22, `Expected 22 harnesses in this fixture, got ${detectedIds.length}: ${detectedIds.join(",")}`);
+
+    const results = await scanAllHarnesses({ homeDir: home, year: 2026 });
+    const summary = aggregateResults(results, { year: 2026, isDemo: false });
+
+    const byId = Object.fromEntries(summary.harnesses.map((h) => [h.id, h]));
+    // Verify deduplication & upgrades
+    assert.equal(byId.workbuddy.billableNewTokens, 1500, "WorkBuddy providerData.rawUsage must dedup to 1200+300");
+    assert.equal(byId.cursor.sessions, 2, "Cursor should count 1 IDE + 1 distinct CLI session (skipping duplicate IDE transcript)");
+    assert.equal(byId.cursor.billableNewTokens, 850, "Cursor bubbleId tokenCount should count 700+150");
+    assert.equal(byId.antigravity.sessions, 1, "Antigravity must exclude nesting_depth > 0 subagent from session count");
+    assert.equal(byId.dsh.sessions, 1, "DSH must deduplicate .v4. alongside unversioned file");
+    assert.equal(byId.dsh.billableNewTokens, 500, "DSH deduped tokens should be 400+100");
+    assert.equal(byId.zcode.userTurns, 1, "ZCode must ignore non-real_user reminder turns");
+    assert.equal(byId.zcode.billableNewTokens, 600, "ZCode folded cache should yield 400 uncached + 200 output = 600");
+    assert.equal(byId.zcode.cacheReadTokens, 600, "ZCode folded cache should keep 600 cacheRead");
+    assert.equal(byId.qwenwork.userTurns, 1, "QwenWork migration copies must deduplicate to 1 user turn");
+    assert.equal(byId.zed.sessions, 1, "Zed must ignore sub-threads with parent_id");
+    for (const id of [
+      "codebuddy", "mimocode", "kilo", "qoder", "qodercn", "pi", "minimax",
+      "droid", "kiro", "kimi", "qwen", "grok", "copilot", "goose", "amp", "zed",
+    ]) {
+      assert.ok(byId[id], `Expected harness ${id} in summary.harnesses, got: ${Object.keys(byId).join(",")}`);
+    }
+
+    // Zero secret / path / raw sentence leakage across all 22 active harnesses
+    const serialized = JSON.stringify(summary);
+    assert.ok(!serialized.includes(SECRET_CANARY), "Must never leak Cursor auth token");
+    assert.ok(!serialized.includes(PRIVATE_PATH_CANARY), "Must never leak full paths");
+    assert.ok(!serialized.includes(RAW_SENTENCE_CANARY), "Must never leak raw user prompts");
+
+    // Antigravity workspace_uris should surface short basename in localLabels only
+    const labels = extractLocalLabels(results, summary);
+    assert.ok(Object.values(labels).includes("top-secret-alpha"), "Local labels should map workspace basename locally");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Regression suite: EN <$100 crash, hideCost in eval, Codex preamble, Hermes tool dedup & cross-month, invalid dates, empty state & snapshots", async () => {
+  // 1. Low-spend English report ($12.34) must not throw RangeError
+  const demo = buildDemoBundle();
+  const lowSpendSummary = structuredClone(demo.summary);
+  lowSpendSummary.tokens.apiEquivalentUSD = 12.34;
+  lowSpendSummary.tokens.apiEquivalentCNY = 89;
+  const vmLowEn = buildViewModel({
+    summary: lowSpendSummary,
+    narrative: demo.narrative,
+    lang: "en",
+    tone: "warm",
+    theme: "receipt",
+    options: { hideCost: false },
+  });
+  assert.equal(vmLowEn.receipt.costValue, "$12.34");
+
+  // 2. hideCost must strip (~$...) from Agent Checkup even in alias mode (not only mosaic)
+  const vmHideCostEval = buildViewModel({
+    summary: demo.summary,
+    narrative: demo.narrative,
+    lang: "zh",
+    tone: "warm",
+    theme: "receipt",
+    options: { privacyMode: "alias", hideCost: true },
+  });
+  const reworkItem = vmHideCostEval.eval.items.find((it) => it.id === "rework");
+  assert.ok(reworkItem && !reworkItem.value.includes("$") && !reworkItem.diag.includes("$"), `hideCost must redact $ in eval, got: ${JSON.stringify(reworkItem)}`);
+
+  // 3. Invalid calendar dates & reversed ranges must throw cleanly
+  assert.throws(() => resolveTimeRange({ from: "2026-02-30" }), /无效日期/);
+  assert.throws(() => resolveTimeRange({ from: "2026-11-20", to: "2026-11-10" }), /晚于/);
+
+  // 3b. Full calendar year or current-year YTD --from/--to normalizes to mode="year"; partial year stays mode="range"
+  const fixedNow = new Date("2026-11-25T10:00:00+08:00");
+  const ytdNorm = resolveTimeRange({ from: "2026-01-01", to: "2026-11-25", tz: "Asia/Shanghai", now: fixedNow });
+  assert.equal(ytdNorm.mode, "year");
+  assert.equal(ytdNorm.displayKey, "2026");
+  assert.equal(ytdNorm.labelZh, "2026 年度");
+  const fullPastNorm = resolveTimeRange({ from: "2025-01-01", to: "2025-12-31", now: fixedNow });
+  assert.equal(fullPastNorm.mode, "year");
+  assert.equal(fullPastNorm.displayKey, "2025");
+  const halfYear = resolveTimeRange({ from: "2026-01-01", to: "2026-06-30", now: fixedNow });
+  assert.equal(halfYear.mode, "range");
+  assert.equal(halfYear.displayKey, "01–06");
+
+  // 4. Codex injected preamble + Hermes 2x tool dedup & cross-month boundary
+  const home = mkTempHome();
+  try {
+    writeJsonl(path.join(home, ".codex/sessions/2026/10/10/rollout-1.jsonl"), [
+      { type: "session_meta", timestamp: "2026-10-10T08:00:00.000Z", payload: { id: "cx-reg", cwd: "/Users/demo/my-app" } },
+      { type: "response_item", timestamp: "2026-10-10T08:00:01.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context><cwd>/Users/demo/my-app</cwd></environment_context>" }] } },
+      { type: "response_item", timestamp: "2026-10-10T08:00:02.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "# AGENTS.md instructions for repo" }] } },
+      { type: "response_item", timestamp: "2026-10-10T08:00:03.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "real human request" }] } },
+    ]);
+
+    fs.mkdirSync(path.join(home, ".hermes"), { recursive: true });
+    const hdb = new DatabaseSync(path.join(home, ".hermes/state.db"));
+    hdb.exec(`
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, model TEXT, cwd TEXT, started_at REAL, ended_at REAL, message_count INT, tool_call_count INT, input_tokens INT, output_tokens INT, cache_read_tokens INT, cache_write_tokens INT, reasoning_tokens INT);
+      CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, tool_name TEXT, timestamp REAL);
+    `);
+    const sepTs = Date.parse("2026-09-28T10:00:00.000Z") / 1000;
+    const octTs = Date.parse("2026-10-05T10:00:00.000Z") / 1000;
+    const novTs = Date.parse("2026-11-02T10:00:00.000Z") / 1000;
+    hdb.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").run(
+      "h-cross", "cli", "claude-sonnet-5", "/Users/demo/my-app", sepTs, novTs, 4, 1, 500, 100, 0, 0, 0
+    );
+    hdb.prepare("INSERT INTO messages (session_id, role, content, tool_calls, tool_name, timestamp) VALUES (?,?,?,?,?,?)").run("h-cross", "user", "oct prompt", null, null, octTs);
+    hdb.prepare("INSERT INTO messages (session_id, role, content, tool_calls, tool_name, timestamp) VALUES (?,?,?,?,?,?)").run("h-cross", "assistant", "", JSON.stringify([{ function: { name: "read_file", arguments: "{}" } }]), null, octTs + 5);
+    // Hermes tool return row for the exact same read_file call — MUST NOT double count!
+    hdb.prepare("INSERT INTO messages (session_id, role, content, tool_calls, tool_name, timestamp) VALUES (?,?,?,?,?,?)").run("h-cross", "tool", "file body", null, "read_file", octTs + 6);
+    hdb.prepare("INSERT INTO messages (session_id, role, content, tool_calls, tool_name, timestamp) VALUES (?,?,?,?,?,?)").run("h-cross", "user", "nov prompt out of oct range", null, null, novTs);
+    hdb.close();
+
+    const octRange = resolveTimeRange({ from: "2026-10-01", to: "2026-10-31" });
+    const octRes = await scanAllHarnesses({ homeDir: home, timeRange: octRange, include: ["codex", "hermes"] });
+    const octSum = aggregateResults(octRes, { timeRange: octRange, isDemo: false });
+    const byId = Object.fromEntries(octSum.harnesses.map((h) => [h.id, h]));
+
+    assert.equal(byId.codex.userTurns, 1, "Codex must exclude injected environment_context and AGENTS.md blocks");
+    assert.equal(byId.hermes.sessions, 1, "Hermes cross-month session active in Oct must be included");
+    assert.equal(byId.hermes.userTurns, 1, "Hermes Oct scan must exclude Nov user turns");
+    assert.equal(octSum.foreman.totalToolCalls, 1, "Hermes assistant.tool_calls + role=tool must count as 1, not 2");
+    assert.equal(octSum.foreman.maxConsecutiveTools, 1, "Hermes maxConsecutiveTools must not double count tool returns");
+    const sumMonthlyTurns = octSum.rhythm.monthlyActivity.reduce((s, m) => s + m.userTurns, 0);
+    assert.equal(octSum.totals.userTurns, sumMonthlyTurns, "totals.userTurns must equal sum of monthly userTurns");
+    assert.ok(octSum.eval.items.some((it) => it.labelZh === "短会话占比"), "Eval should use 短会话占比");
+    assert.ok(octSum.eval.items.some((it) => it.labelZh === "深夜纠偏词漂移"), "Eval should use 深夜纠偏词漂移");
+
+    // 5. Empty 2025 range: no trophies/level, no "2026" hardcode, no "1 位搭子共度 0 小时", stale local-labels.json removed
+    const range2025 = resolveTimeRange({ year: "2025" });
+    const res2025 = await scanAllHarnesses({ homeDir: home, timeRange: range2025, include: ["codex", "hermes"] });
+    const sum2025 = aggregateResults(res2025, { timeRange: range2025, isDemo: false });
+    assert.equal(sum2025.totals.sessions, 0);
+    assert.equal(sum2025.trophies, undefined, "Trophies must remain removed on empty report");
+    assert.equal(sum2025.level, undefined, "Level must remain removed on empty report");
+    const narr2025 = JSON.stringify(sum2025.defaultNarrative);
+    assert.ok(!narr2025.includes("2026"), "2025 narrative must never hardcode 2026");
+    assert.ok(!narr2025.includes("共度 0 小时"), "Empty report must not say 共度 0 小时");
+
+    // 6. Non-2026 active period must not hardcode 2026 in built-in flex / unhinged copy
+    const active2025 = structuredClone(octSum);
+    active2025.year = "2025";
+    active2025.period = resolveTimeRange({ year: "2025" });
+    const { buildDefaultNarrative } = await import("../src/aggregate.mjs");
+    const narrActive2025 = JSON.stringify(buildDefaultNarrative(active2025));
+    assert.ok(!narrActive2025.includes("2026 年度") && !narrActive2025.includes("NO BRAKES 2026"), "Built-in flex/unhinged must use dynamic period label");
+
+    // 7. CLI snapshot isolation & stale local-labels.json cleanup
+    const { execFileSync } = await import("node:child_process");
+    const cliPath = path.resolve(__dirname, "../bin/cli.mjs");
+    execFileSync(process.execPath, [cliPath, "--scan-only", "--home", home, "--year", "2026", "--include", "codex"], { stdio: "pipe" });
+    const rootLabels = path.join(home, ".silicon-buddy-wrapped/local-labels.json");
+    const snap2026Labels = path.join(home, ".silicon-buddy-wrapped/runs/2026/local-labels.json");
+    assert.ok(fs.existsSync(rootLabels), "2026 scan should write root local-labels.json");
+    assert.ok(fs.existsSync(snap2026Labels), "2026 scan should write isolated runs/2026/local-labels.json");
+
+    // Now run an empty 2025 scan — stale root local-labels.json MUST be removed while runs/2026 stays intact!
+    execFileSync(process.execPath, [cliPath, "--scan-only", "--home", home, "--year", "2025", "--include", "codex"], { stdio: "pipe" });
+    assert.ok(!fs.existsSync(rootLabels), "Empty 2025 scan must remove stale root local-labels.json");
+    assert.ok(fs.existsSync(snap2026Labels), "Earlier 2026 snapshot labels must remain isolated and intact");
+    const sum2025Disk = JSON.parse(fs.readFileSync(path.join(home, ".silicon-buddy-wrapped/runs/2025/summary.json"), "utf8"));
+    assert.equal(sum2025Disk.reportId, "2025");
+    assert.equal(sum2025Disk.snapshotPath, "~/.silicon-buddy-wrapped/runs/2025/summary.json");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Multi-machine --export / --merge preserves privacy, joins cross-OS projects, connects streaks & deduplicates packets", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const cliPath = path.resolve(__dirname, "../bin/cli.mjs");
+  const homeA = mkTempHome();
+  const homeB = mkTempHome();
+  const transferDir = mkTempHome();
+
+  try {
+    // Machine A (macOS): active 2026-10-01 & 2026-10-02 on /Users/alice/work/shared-repo
+    // Includes a synced Codex session "sync-dup" with 1 turn + a fake .env credential file that must never be read
+    fs.mkdirSync(path.join(homeA, ".codex"), { recursive: true });
+    fs.writeFileSync(path.join(homeA, ".codex/.env"), "OPENAI_API_KEY=sk-machine-a-secret-9999", "utf8");
+    writeJsonl(path.join(homeA, ".codex/sessions/2026/10/01/rollout-a1.jsonl"), [
+      { type: "session_meta", timestamp: "2026-10-01T09:00:00.000Z", payload: { id: "a-s1", cwd: "/Users/alice/work/shared-repo" } },
+      { type: "response_item", timestamp: "2026-10-01T09:00:10.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "TOP_SECRET_PROMPT_ALPHA fix build" }] } },
+      { type: "event_msg", timestamp: "2026-10-01T09:01:00.000Z", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 1000, cached_input_tokens: 200, output_tokens: 400, reasoning_output_tokens: 50 } } } },
+    ]);
+    writeJsonl(path.join(homeA, ".codex/sessions/2026/10/02/rollout-a2.jsonl"), [
+      { type: "session_meta", timestamp: "2026-10-02T10:00:00.000Z", payload: { id: "a-s2", cwd: "/Users/alice/work/shared-repo" } },
+      { type: "response_item", timestamp: "2026-10-02T10:00:10.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "ship day two" }] } },
+    ]);
+    writeJsonl(path.join(homeA, ".codex/sessions/2026/10/02/rollout-sync.jsonl"), [
+      { type: "session_meta", timestamp: "2026-10-02T11:00:00.000Z", payload: { id: "sync-dup", cwd: "/Users/alice/work/shared-repo" } },
+      { type: "response_item", timestamp: "2026-10-02T11:00:10.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "sync turn 1" }] } },
+    ]);
+
+    // Machine B (Linux): active 2026-10-03 & 2026-10-04 on /home/bob/code/shared-repo (Claude)
+    // and /home/bob/code/linux-only (Claude), plus richer synced Codex session "sync-dup" (3 turns)
+    writeJsonl(path.join(homeB, ".claude/projects/-home-bob-code-shared-repo/b-s1.jsonl"), [
+      {
+        type: "user",
+        sessionId: "b-s1",
+        cwd: "/home/bob/code/shared-repo",
+        timestamp: "2026-10-03T08:00:00.000Z",
+        message: { role: "user", content: "TOP_SECRET_PROMPT_BETA continue refactor" },
+      },
+      {
+        type: "assistant",
+        sessionId: "b-s1",
+        cwd: "/home/bob/code/shared-repo",
+        timestamp: "2026-10-03T08:01:00.000Z",
+        message: {
+          id: "msg-b1",
+          model: "claude-sonnet-4-5-20250929",
+          role: "assistant",
+          content: [{ type: "text", text: "done" }],
+          usage: { input_tokens: 2000, cache_creation_input_tokens: 300, cache_read_input_tokens: 500, output_tokens: 600 },
+        },
+      },
+    ]);
+    writeJsonl(path.join(homeB, ".claude/projects/-home-bob-code-linux-only/b-s2.jsonl"), [
+      {
+        type: "user",
+        sessionId: "b-s2",
+        cwd: "/home/bob/code/linux-only",
+        timestamp: "2026-10-04T09:00:00.000Z",
+        message: { role: "user", content: "linux specific task" },
+      },
+      {
+        type: "assistant",
+        sessionId: "b-s2",
+        cwd: "/home/bob/code/linux-only",
+        timestamp: "2026-10-04T09:01:00.000Z",
+        message: {
+          id: "msg-b2",
+          model: "claude-sonnet-4-5-20250929",
+          role: "assistant",
+          content: [{ type: "text", text: "done" }],
+          usage: { input_tokens: 1500, cache_creation_input_tokens: 0, cache_read_input_tokens: 100, output_tokens: 300 },
+        },
+      },
+    ]);
+    writeJsonl(path.join(homeB, ".codex/sessions/2026/10/02/rollout-sync.jsonl"), [
+      { type: "session_meta", timestamp: "2026-10-02T11:00:00.000Z", payload: { id: "sync-dup", cwd: "/home/bob/code/shared-repo" } },
+      { type: "response_item", timestamp: "2026-10-02T11:00:10.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "sync turn 1" }] } },
+      { type: "response_item", timestamp: "2026-10-02T11:02:10.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "sync turn 2" }] } },
+      { type: "response_item", timestamp: "2026-10-02T11:04:10.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "sync turn 3" }] } },
+    ]);
+
+    const pktDefaultPath = path.join(transferDir, "work-linux.sbw.json");
+    const pktStrictPath = path.join(transferDir, "work-linux-strict.sbw.json");
+    const pktAPath = path.join(transferDir, "mac-a.sbw.json");
+
+    // 1. Export Machine B (default: keeps short basenames only; zero full paths/prompts/secrets)
+    execFileSync(
+      process.execPath,
+      [cliPath, "--export", "--home", homeB, "--year", "2026", "--include", "claude,codex", "--label", "work-linux", "--out", pktDefaultPath],
+      { stdio: "pipe" }
+    );
+    const pktDefaultRaw = fs.readFileSync(pktDefaultPath, "utf8");
+    const pktDefault = JSON.parse(pktDefaultRaw);
+    assert.equal(pktDefault.kind, "silicon-buddy-scan-packet");
+    assert.equal(pktDefault.deviceLabel, "work-linux");
+    assert.equal(pktDefault.includeLabels, true);
+    assert.ok(pktDefaultRaw.includes("shared-repo") && pktDefaultRaw.includes("linux-only"), "Default --export keeps short basenames");
+    assert.ok(!pktDefaultRaw.includes("/home/bob"), "Packet must never leak full paths");
+    assert.ok(!pktDefaultRaw.includes("TOP_SECRET_PROMPT_BETA"), "Packet must never leak raw prompt text");
+    assert.ok(!pktDefaultRaw.includes("discoveredPaths"), "Packet must strip discoveredPaths");
+
+    // 2. Export Machine B with --no-labels (strict: strips even short folder basenames, keeps one-way join keys)
+    execFileSync(
+      process.execPath,
+      [cliPath, "--export", "--no-labels", "--home", homeB, "--year", "2026", "--include", "claude,codex", "--label", "work-linux-strict", "--out", pktStrictPath],
+      { stdio: "pipe" }
+    );
+    const pktStrictRaw = fs.readFileSync(pktStrictPath, "utf8");
+    const pktStrict = JSON.parse(pktStrictRaw);
+    assert.equal(pktStrict.includeLabels, false);
+    assert.ok(!pktStrictRaw.includes("shared-repo") && !pktStrictRaw.includes("linux-only"), "--export --no-labels must strip all project basenames");
+    assert.ok(Object.keys(pktStrict.projectJoinKeys).length >= 2, "--export --no-labels must retain one-way projectJoinKeys");
+    assert.equal(pktStrict.packetId, pktDefault.packetId, "Same underlying scan with/without --no-labels must share content packetId");
+
+    // 3. Merge Machine A local scan + Machine B strict packet (zero labels from B!)
+    const mergedOut = path.join(homeA, ".silicon-buddy-wrapped/merged-summary.json");
+    execFileSync(
+      process.execPath,
+      [cliPath, "--scan-only", "--home", homeA, "--year", "2026", "--include", "claude,codex", "--label", "mac-main", "--merge", pktStrictPath, "--out", mergedOut],
+      { stdio: "pipe" }
+    );
+    const mergedRaw = fs.readFileSync(mergedOut, "utf8");
+    const mergedSum = JSON.parse(mergedRaw);
+    const mergedLabels = JSON.parse(fs.readFileSync(path.join(path.dirname(mergedOut), "local-labels.json"), "utf8"));
+
+    assert.equal(mergedSum.coverage.deviceCount, 2);
+    assert.deepEqual(mergedSum.coverage.deviceLabels, ["mac-main", "work-linux-strict"]);
+    assert.equal(mergedSum.projects.totalProjects, 2, "Cross-OS /Users/alice/work/shared-repo and /home/bob/code/shared-repo must merge into 1 project even under --no-labels");
+    assert.equal(mergedSum.rhythm.monthlyActivity[9].activeDays, 4, "Merged active days across Oct 1-4 must be 4");
+    assert.equal(mergedSum.rhythm.longestStreakDays, 4, "Streak Oct 1-2 (Mac) + Oct 3-4 (Linux) must connect to 4 consecutive days");
+
+    const byHarness = Object.fromEntries(mergedSum.harnesses.map((h) => [h.id, h]));
+    assert.equal(byHarness.codex.sessions, 3, "Synced duplicate session sync-dup must deduplicate (a-s1, a-s2, sync-dup)");
+    assert.equal(byHarness.codex.userTurns, 5, "Deduplicated sync-dup must keep Machine B's richer 3 turns (1 + 1 + 3 = 5)");
+    assert.equal(byHarness.claude.sessions, 2);
+
+    // Privacy check on merged summary.json vs local-labels.json
+    for (const forbidden of ["shared-repo", "linux-only", "/Users/alice", "/home/bob", "TOP_SECRET_PROMPT", "sk-machine-a-secret"]) {
+      assert.ok(!mergedRaw.includes(forbidden), `Merged summary.json must never contain "${forbidden}"`);
+    }
+    assert.ok(Object.values(mergedLabels).includes("shared-repo"), "Primary local-labels.json must recover shared-repo for the merged canonical project");
+
+    // 4. Directory --merge <dir> --no-local + duplicate packetId deduplication
+    const dirOut = path.join(transferDir, "dir-merged-summary.json");
+    execFileSync(
+      process.execPath,
+      [cliPath, "--scan-only", "--no-local", "--home", homeA, "--year", "2026", "--merge", transferDir, "--out", dirOut],
+      { stdio: "pipe" }
+    );
+    const dirSum = JSON.parse(fs.readFileSync(dirOut, "utf8"));
+    assert.equal(dirSum.totals.sessions, 3, "Identical packetId (default + strict in same dir) must deduplicate to 3 sessions without double counting");
+    assert.ok(dirSum.coverage.warnings.some((w) => w.includes("重复导入")), "Duplicate packetId must emit a clear warning");
+
+    // 5. Self-reimport protection: exporting Machine A and merging it back into Machine A skips duplicate
+    execFileSync(
+      process.execPath,
+      [cliPath, "--export", "--home", homeA, "--year", "2026", "--include", "codex", "--label", "mac-dup", "--out", pktAPath],
+      { stdio: "pipe" }
+    );
+    const selfMergeOut = path.join(homeA, ".silicon-buddy-wrapped/self-merge.json");
+    execFileSync(
+      process.execPath,
+      [cliPath, "--scan-only", "--home", homeA, "--year", "2026", "--include", "codex", "--merge", pktAPath, "--out", selfMergeOut],
+      { stdio: "pipe" }
+    );
+    const selfSum = JSON.parse(fs.readFileSync(selfMergeOut, "utf8"));
+    assert.equal(selfSum.totals.sessions, 3, "Re-importing local machine's own packet must not double-count sessions");
+    assert.equal(selfSum.coverage.deviceCount, undefined, "Self-reimport skipped -> deviceCount stays 1 (omitted)");
+    assert.ok(selfSum.coverage.warnings.some((w) => w.includes("完全一致")), "Self-reimport must emit transparent warning");
+  } finally {
+    fs.rmSync(homeA, { recursive: true, force: true });
+    fs.rmSync(homeB, { recursive: true, force: true });
+    fs.rmSync(transferDir, { recursive: true, force: true });
+  }
+});
+
+test("Task 1: Custom public owner name renders safely across locales, stays decoupled from project redaction, and never writes to summary.json", async () => {
+  const { escHtml } = await import("../src/web/export.js");
+  const demo = buildDemoBundle();
+
+  // 1. Empty owner keeps exact default copy
+  const vmEmptyZh = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang: "zh", theme: "receipt", options: { customOwner: "" } });
+  const vmEmptyEn = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang: "en", theme: "receipt", options: { customOwner: "   " } });
+  assert.equal(vmEmptyZh.persona.ownerTag, "");
+  assert.equal(vmEmptyZh.letter.title, "致亲爱的碳基搭子");
+  assert.equal(vmEmptyEn.persona.ownerTag, "");
+  assert.equal(vmEmptyEn.letter.title, `From: Claude Code · Re: ${demo.summary.year}`);
+
+  // 2. Chinese nickname + decoupled from mosaic redaction
+  const vmZh = buildViewModel({
+    summary: demo.summary,
+    narrative: demo.narrative,
+    lang: "zh",
+    theme: "receipt",
+    options: { customOwner: "陈同学", privacyMode: "redact" },
+  });
+  assert.equal(vmZh.persona.ownerName, "陈同学");
+  assert.equal(vmZh.persona.ownerTag, "陈同学 的硅基搭子");
+  assert.equal(vmZh.letter.title, "致 陈同学");
+  assert.equal(vmZh.projects.projects[0].redacted, true, "Project names remain redacted while owner stays visible");
+  assert.equal(vmZh.headRight, `陈同学 的硅基搭子 · ${vmZh.year}`, "Card header right must reflect custom owner");
+  const { getSkinHeader } = await import("../src/web/export.js");
+  assert.equal(getSkinHeader("receipt", "cover", "zh", vmZh.year, { deck: vmZh.deck, ownerName: "陈同学" }).rightText, `陈同学 的硅基搭子 · ${vmZh.year}`);
+  assert.ok(getSkinHeader("ink", "cover", "zh", vmZh.year, { deck: vmZh.deck, ownerName: "陈同学" }).rightText.includes("陈同学"));
+
+  // 3. English normal & long nickname + Emoji codepoint truncation safety
+  const vmEn = buildViewModel({
+    summary: demo.summary,
+    narrative: demo.narrative,
+    lang: "en",
+    theme: "receipt",
+    options: { customOwner: "Alex_Chen_2026" },
+  });
+  assert.equal(vmEn.persona.ownerTag, "Alex_Chen_2026's Silicon Buddy");
+  assert.equal(vmEn.letter.title, "From: Claude Code · For Alex_Chen_2026");
+
+  const vmEnLong = buildViewModel({
+    summary: demo.summary,
+    narrative: demo.narrative,
+    lang: "en",
+    theme: "ink",
+    options: { customOwner: "SuperLongHandle_2026" },
+  });
+  assert.equal(vmEnLong.persona.ownerTag, "By SuperLongHandle_2026");
+
+  const emojiOwner = "🚀".repeat(25);
+  const vmEmoji = buildViewModel({
+    summary: demo.summary,
+    narrative: demo.narrative,
+    lang: "zh",
+    theme: "ink",
+    options: { customOwner: emojiOwner },
+  });
+  assert.equal(Array.from(vmEmoji.persona.ownerName).length, 20, "Emoji owner must truncate by Unicode code points, not broken UTF-16 surrogates");
+  assert.ok(!/[\uD800-\uDFFF]/.test(vmEmoji.persona.ownerName.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "")), "No lone surrogates");
+
+  // 4. XSS escaping & portable HTML bundling with defaultOwner
+  const xssPayload = "<script>alert(1)</script>";
+  const escaped = escHtml(xssPayload);
+  assert.ok(!escaped.includes("<script>") && escaped.includes("&lt;script&gt;"));
+  const html = buildPortableHtml({
+    summary: demo.summary,
+    narrative: demo.narrative,
+    localLabels: demo.localLabels,
+    defaultOwner: "陈同学</script>",
+  });
+  assert.ok(html.includes('"defaultOwner":"陈同学<\\/script>"'), "Portable HTML must safely escape defaultOwner JSON");
+  assert.ok(!JSON.stringify(demo.summary).includes("陈同学"), "Owner must never mutate summary object");
+});
+
+test("Task 2: Cloud PA (Beta) adapters (Meta Muse & Grok Bot), dual-view isolation, --export --tz under TZ=UTC, and role gatekeeper", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { aggregateDualPaViews } = await import("../src/aggregate.mjs");
+  const { buildScanPacket } = await import("../src/packet.mjs");
+  const { isForbiddenSecretFile } = await import("../src/redact.mjs");
+  const cliPath = path.resolve(__dirname, "../bin/cli.mjs");
+  const home = mkTempHome();
+  const outDir = mkTempHome();
+
+  try {
+    // 1. Local baseline harness (Codex) so we prove local-only view stays 100% pure
+    writeJsonl(path.join(home, ".codex/sessions/2026/10/10/rollout-local.jsonl"), [
+      { type: "session_meta", timestamp: "2026-10-10T06:00:00.000Z", payload: { id: "cx-local-1", cwd: "/Users/demo/my-local-repo" } },
+      { type: "response_item", timestamp: "2026-10-10T06:01:00.000Z", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "build local app" }] } },
+    ]);
+
+    // 2. Meta Muse VM fixture (~/agents/agent-uuid-1/sessions/sess-1.jsonl)
+    // Includes:
+    // - session_header
+    // - daytime Beijing user turn: 2026-10-10T01:30:00Z (= 09:30 Asia/Shanghai; MUST NOT count as late-night under --tz Asia/Shanghai!)
+    // - late-night Beijing user turn: 2026-10-09T18:30:00Z (= 2026-10-10 02:30 Asia/Shanghai; MUST count as 02:30 on 2026-10-10!)
+    // - compaction_checkpoint (MUST be skipped!)
+    // - scheduler.cron at 03:55 Beijing on 2026-10-11 (2026-10-10T19:55:00Z) with usage (MUST NOT create fake active day or latestNight, but keeps usage!)
+    // - runtime.self_improvement at 04:20 Beijing on 2026-10-12 (MUST be skipped!)
+    const museSessionFile = path.join(home, "agents/agent-u1/sessions/muse-s1.jsonl");
+    writeJsonl(museSessionFile, [
+      { type: "session_header", session_id: "muse-s1", model: "llama-4-muse" },
+      {
+        type: "item",
+        timestamp: "2026-10-10T01:30:00.000Z",
+        item: { role: "user", content: "please check my morning calendar" },
+      },
+      {
+        type: "item",
+        timestamp: "2026-10-10T01:30:20.000Z",
+        item: {
+          role: "assistant",
+          content: "Checked — you have two meetings.",
+          tool_calls: [{ name: "mcp__gcal__list_events", arguments: "{}" }],
+        },
+      },
+      {
+        type: "item",
+        timestamp: "2026-10-09T18:30:00.000Z",
+        item: { role: "user", content: "still broken please fix my travel note" },
+      },
+      {
+        type: "compaction_checkpoint",
+        timestamp: "2026-10-10T02:00:00.000Z",
+        summary: "compacted previous turns",
+        item: { role: "user", content: "compacted fake turn must be ignored" },
+      },
+      {
+        type: "item",
+        source: "scheduler.cron",
+        timestamp: "2026-10-10T19:55:00.000Z",
+        item: {
+          role: "user",
+          content: "cron heartbeat check",
+          usage: { input_tokens: 300, output_tokens: 100 },
+        },
+      },
+      {
+        type: "item",
+        source: "runtime.self_improvement",
+        timestamp: "2026-10-11T20:20:00.000Z",
+        item: { role: "user", content: "background self improvement must be skipped" },
+      },
+    ]);
+
+    // 3. Grok Bot fixture: Forever Box JSONL + symlinked sand-data + desktop sand-client-persistence blob + forbidden secrets
+    const grokForeverFile = path.join(home, "agent-data/agent-transcripts/agent-g1/agent-g1.jsonl");
+    writeJsonl(grokForeverFile, [
+      { type: "hidden_wake", hidden: true, timestamp: "2026-10-14T19:45:00.000Z", role: "user", content: "hidden wake must be ignored" },
+      { timestamp: "2026-10-10T03:00:00.000Z", role: "user", content: "summarize today's AI news" },
+      {
+        timestamp: "2026-10-10T03:00:15.000Z",
+        role: "assistant",
+        content: [
+          { type: "tool_use", name: "mcp__web__digest", input: { q: "ai" } },
+          { type: "tool_use", name: "send_message", input: { message: "Here is your digest." } },
+        ],
+      },
+    ]);
+    // Symlink sand-data -> agent-data to verify deduplication (no 2x double counting!)
+    fs.symlinkSync(path.join(home, "agent-data"), path.join(home, "sand-data"));
+
+    // Desktop sand-client-persistence cache (binary-framed JSON slice + forbidden meta/secret files)
+    const persistDir = path.join(home, "Library/Application Support/Grok Bot/sand-client-persistence");
+    fs.mkdirSync(persistDir, { recursive: true });
+    // Forbidden secret files & account-slot blob MUST never be read
+    fs.writeFileSync(path.join(home, "Library/Application Support/Grok Bot/sand-secrets.json"), JSON.stringify({ token: "GROK_SECRET_CANARY_999" }), "utf8");
+    fs.writeFileSync(path.join(home, "Library/Application Support/Grok Bot/Cookies"), "GROK_COOKIE_CANARY_888", "utf8");
+    fs.writeFileSync(
+      path.join(persistDir, "onqw4zbomnwgszlooqxhg3djmnss4y3mnfsw45bnnvsxiyjomfrwg33vnz2c243mn52a.blob"),
+      JSON.stringify({ messages: [{ role: "user", timestamp: "2026-10-10T04:00:00.000Z", content: "GROK_ACCOUNT_SLOT_CANARY" }] }),
+      "utf8"
+    );
+    // Valid recent desktop cache slice (with binary header prefix)
+    const cacheSlicePayload = JSON.stringify({
+      id: "desktop-thread-1",
+      messages: [
+        { role: "user", timestamp: "2026-10-10T04:10:00.000Z", content: "draft a quick reply" },
+        { role: "assistant", timestamp: "2026-10-10T04:10:12.000Z", tool_calls: [{ name: "send_message", arguments: JSON.stringify({ text: "Done!" }) }] },
+      ],
+    });
+    fs.writeFileSync(
+      path.join(persistDir, "recent-ui-slice.blob"),
+      Buffer.concat([Buffer.from([0x00, 0x01, 0xff, 0x10]), Buffer.from(cacheSlicePayload, "utf8"), Buffer.from([0x00, 0xfe])])
+    );
+
+    assert.equal(isForbiddenSecretFile("/tmp/sand-secrets.json"), true);
+    assert.equal(isForbiddenSecretFile("/tmp/Cookies"), true);
+    assert.equal(isForbiddenSecretFile("/tmp/Trust Tokens"), true);
+
+    // Run full scan in memory with explicit Asia/Shanghai timezone
+    const results = await scanAllHarnesses({ homeDir: home, year: 2026, tz: "Asia/Shanghai", include: ["codex", "muse", "grokbot"] });
+    const dual = aggregateDualPaViews(results, { year: 2026, timeZone: "Asia/Shanghai", isDemo: false });
+
+    // 4. Local-only view (PA Beta OFF) MUST be 100% pure (zero Muse / Grok Bot)
+    assert.equal(dual.hasPaData, true);
+    assert.deepEqual(dual.summary.harnesses.map((h) => h.id), ["codex"], "PA OFF view must only include local Codex");
+    assert.equal(dual.summary.totals.sessions, 1);
+    assert.equal(dual.summary.eval.sample.totalAdapters, 28, "PA OFF checkup must keep 28 local adapter baseline");
+
+    // 5. PA-enabled view (PA Beta ON) merges Muse + Grok Bot cleanly
+    const paById = Object.fromEntries(dual.paSummary.harnesses.map((h) => [h.id, h]));
+    assert.ok(paById.muse, "PA ON must include Meta Muse");
+    assert.ok(paById.grokbot, "PA ON must include Grok Bot");
+    assert.equal(paById.muse.userTurns, 2, "Muse must count 2 real user turns (skipping compaction_checkpoint, scheduler.cron, runtime.self_improvement)");
+    assert.equal(paById.muse.billableNewTokens, 400, "Muse cron usage token record should be preserved without creating fake turns");
+    assert.equal(paById.grokbot.sessions, 2, "Grok Bot must count 1 Forever Box JSONL (deduping symlink) + 1 desktop persistence slice");
+    assert.equal(paById.grokbot.userTurns, 2, "Grok Bot must skip hidden_wake & account-slot blob");
+    assert.equal(paById.grokbot.toolCalls, 1, "Grok Bot send_message must NOT inflate toolCalls (only mcp__web__digest counts)");
+    assert.equal(paById.grokbot.assistantTurns, 2, "Grok Bot send_message must count as assistant reply turns");
+
+    // Verify readable project names directly in topProjects (no ugly Project #A for PA default workspaces!)
+    const projAliases = dual.paSummary.projects.topProjects.map((p) => p.alias);
+    assert.ok(projAliases.includes("Muse Project"), `Expected Muse Project directly in aliases, got: ${projAliases.join(", ")}`);
+    assert.ok(projAliases.includes("Grok Bot"), `Expected Grok Bot directly in aliases, got: ${projAliases.join(", ")}`);
+    const vmPaAlias = buildViewModel({
+      summary: dual.paSummary,
+      narrative: dual.paSummary.defaultNarrative,
+      localLabels: dual.paLocalLabels,
+      lang: "zh",
+      options: { privacyMode: "alias" },
+    });
+    const displayedNames = vmPaAlias.projects.projects.map((p) => p.name);
+    assert.ok(displayedNames.includes("Muse Project") && displayedNames.includes("Grok Bot"), "PA projects stay clear and readable");
+
+    // Verify cron/hidden_wake did NOT pollute latestNight or activeDays (only 2026-10-10 is active!)
+    assert.equal(dual.paSummary.coverage.activeDays, 1, "Cron on Oct 11/12 & hidden wake on Oct 14 must NOT create fake active days");
+    assert.equal(dual.paSummary.rhythm.latestNight?.date, "2026-10-10");
+    assert.equal(dual.paSummary.rhythm.latestNight?.time, "02:30", "Latest night must be 02:30 Asia/Shanghai (not cron 03:55 or UTC 01:30)");
+
+    // Verify zero secret leakage
+    const paSerialized = JSON.stringify(dual.paSummary);
+    assert.ok(!paSerialized.includes("GROK_SECRET_CANARY_999") && !paSerialized.includes("GROK_COOKIE_CANARY_888") && !paSerialized.includes("GROK_ACCOUNT_SLOT_CANARY"));
+
+    // 6. CLI --export --tz Asia/Shanghai under TZ=UTC -> --merge --no-local under TZ=UTC
+    const vmPacketPath = path.join(outDir, "muse-vm.sbw.json");
+    execFileSync(
+      process.execPath,
+      [cliPath, "--export", "--home", home, "--year", "2026", "--include", "muse", "--label", "muse-vm", "--tz", "Asia/Shanghai", "--out", vmPacketPath],
+      { stdio: "pipe", env: { ...process.env, TZ: "UTC" } }
+    );
+    const vmPacket = JSON.parse(fs.readFileSync(vmPacketPath, "utf8"));
+    assert.equal(vmPacket.timeZone, "Asia/Shanghai", "Exported packet must record target IANA timezone");
+    const museAdapter = vmPacket.adapters.find((a) => a.harness === "muse");
+    assert.equal(museAdapter.mood.nightUserTurns, 1, "Under TZ=UTC with --tz Asia/Shanghai, only 02:30 Beijing counts as night (not 09:30 Beijing / 01:30 UTC)");
+    assert.equal(museAdapter.tokenRecords[0].date, "2026-10-11", "2026-10-10T19:55Z is 2026-10-11 in Asia/Shanghai");
+
+    const utcMergedSumPath = path.join(outDir, "utc-merged-summary.json");
+    execFileSync(
+      process.execPath,
+      [cliPath, "--scan-only", "--no-local", "--home", home, "--year", "2026", "--merge", vmPacketPath, "--out", utcMergedSumPath],
+      { stdio: "pipe", env: { ...process.env, TZ: "UTC" } }
+    );
+    const utcPaDisk = JSON.parse(fs.readFileSync(path.join(outDir, "pa-summary.json"), "utf8"));
+    assert.equal(utcPaDisk.rhythm.hourCounts[9], 1, "01:30Z must bucket to hour 9 (Asia/Shanghai)");
+    assert.equal(utcPaDisk.rhythm.hourCounts[2], 1, "18:30Z must bucket to hour 2 (Asia/Shanghai)");
+    assert.equal(utcPaDisk.rhythm.latestNight?.time, "02:30", "Latest night must be 02:30 Asia/Shanghai even when running under TZ=UTC");
+
+    // 7. Patch 2: unknown/background event roles must NEVER be coerced to "user" or fabricate active days
+    const badPkt = buildScanPacket([
+      {
+        harness: "muse",
+        detected: true,
+        warnings: [],
+        sessions: [],
+        events: [
+          { ts: Date.parse("2026-10-20T03:00:00.000Z"), harness: "muse", role: "cron", sessionId: "s-bg" },
+          { ts: Date.parse("2026-10-21T03:00:00.000Z"), harness: "muse", sessionId: "s-unknown" },
+        ],
+        tokenRecords: [],
+        mood: {},
+        toolBreakdown: {},
+        projectLabels: {},
+        installedSkills: [],
+        skillUsage: {},
+        quirks: {},
+      },
+    ]);
+    assert.equal(badPkt.adapters[0].events.length, 0, "Unknown/non-interactive roles must never be coerced to user in packet");
+    const badAgg = aggregateResults([
+      {
+        harness: "muse",
+        detected: true,
+        warnings: [],
+        sessions: [],
+        events: [
+          { ts: Date.parse("2026-10-20T03:00:00.000Z"), harness: "muse", role: "cron", sessionId: "s-bg" },
+          { ts: Date.parse("2026-10-21T03:00:00.000Z"), harness: "muse", sessionId: "s-unknown" },
+        ],
+        tokenRecords: [],
+      },
+    ], { year: 2026 });
+    assert.equal(badAgg.coverage.activeDays, 0, "Non-interactive or missing role events must never create fake active days");
+
+    // 8. Portable single-file HTML bundles dual views cleanly with valid IIFE syntax
+    const htmlWithPa = buildPortableHtml({
+      summary: dual.summary,
+      narrative: dual.summary.defaultNarrative,
+      localLabels: dual.localLabels,
+      paSummary: dual.paSummary,
+      paLocalLabels: dual.paLocalLabels,
+    });
+    assert.ok(htmlWithPa.includes('"paSummary":') && htmlWithPa.includes("Muse Project") && htmlWithPa.includes("Grok Bot"));
+    assert.ok(htmlWithPa.includes('id="paToggle"') && htmlWithPa.includes('popover="hint"'));
+    const scriptMatch = htmlWithPa.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch, "Single-file HTML must contain inline script");
+    new vm.Script(scriptMatch[1]);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("Controlled writing engine: insights extraction, zero-slop defaults & demo, surgical sanitizer, project alias rendering, and SKILL.md metadata", async () => {
+  const {
+    CANONICAL_TONES,
+    buildControlledDefaultNarrative,
+    computeNarrativeInsights,
+    lintAndNormalizeNarrative,
+  } = await import("../src/narrative-engine.mjs");
+
+  const demo = buildDemoBundle();
+  assert.ok(Array.isArray(demo.summary.insights) && demo.summary.insights.length >= 4, "Demo summary must expose ranked cross-metric insights[]");
+  assert.ok(demo.summary.narrativeBank?.suggestedYearKeywords?.zh?.length >= 3, "Demo summary must expose suggested ZH yearKeywords");
+  assert.ok(demo.summary.narrativeBank?.suggestedYearKeywords?.en?.length >= 3, "Demo summary must expose suggested EN yearKeywords");
+
+  // 1. Built-in defaults and demo copy must pass sanitizer with 0 fixes across all 3 voices × 2 languages
+  const freshDefault = buildControlledDefaultNarrative(demo.summary);
+  const defaultLint = lintAndNormalizeNarrative(freshDefault, demo.summary);
+  assert.deepEqual(defaultLint.fixes, [], `Built-in default narrative must pass with 0 fixes, got: ${JSON.stringify(defaultLint.fixes)}`);
+
+  const demoLint = lintAndNormalizeNarrative(demo.narrative, demo.summary);
+  assert.deepEqual(demoLint.fixes, [], `Demo narrative must pass with 0 fixes, got: ${JSON.stringify(demoLint.fixes)}`);
+
+  // 2. Fallback grammar & edge-case guards: no "明下午", no "我是 $0", no "这一段", dynamic rolling-window wording
+  const edgeSummary = structuredClone(demo.summary);
+  delete edgeSummary.defaultNarrative;
+  edgeSummary.period = { mode: "days", days: 30, displayKey: "30D", labelZh: "近 30 天", labelEn: "LAST 30D", fileSlug: "days-30" };
+  edgeSummary.harnesses[0] = { ...edgeSummary.harnesses[0], hasTokenData: false, billableNewTokens: 0, apiEquivalentUSD: 0 };
+  edgeSummary.rhythm.hourCounts = new Array(24).fill(5);
+  edgeSummary.rhythm.hourCounts[15] = 180;
+  edgeSummary.rhythm.hourCounts[0] = 160;
+  edgeSummary.insights = computeNarrativeInsights(edgeSummary);
+  const edgeDefault = buildControlledDefaultNarrative(edgeSummary);
+  const edgeStr = JSON.stringify(edgeDefault);
+  assert.ok(!edgeStr.includes("明下午") && !edgeStr.includes("明零点"), "Fallback must never produce broken time phrasing like 明下午");
+  assert.ok(!edgeStr.includes("我是 $0") && !edgeStr.includes("I come to $0"), "Fallback must never compare a $0 non-token lead harness against paid harnesses");
+  assert.ok(!edgeStr.includes("这一段"), "Fallback must use natural period phrasing instead of awkward 这一段");
+  assert.ok(edgeStr.includes("这 30 天") && edgeStr.includes("last 30 days"), "Rolling 30-day window must use natural 30-day wording");
+
+  // 3. Empty-year summary fallback must also pass cleanly with 0 fixes
+  const emptySummary = structuredClone(demo.summary);
+  delete emptySummary.defaultNarrative;
+  emptySummary.totals = { sessions: 0, userTurns: 0, assistantTurns: 0, totalTurns: 0, estimatedActiveHours: 0, toolCalls: 0, maxConsecutiveTools: 0, uniqueProjects: 0 };
+  emptySummary.coverage.activeDays = 0;
+  emptySummary.harnesses = [];
+  emptySummary.models = [];
+  emptySummary.projects = { totalProjects: 0, oneShotSessions: 0, topProjects: [] };
+  emptySummary.insights = computeNarrativeInsights(emptySummary);
+  const emptyDefault = buildControlledDefaultNarrative(emptySummary);
+  const emptyLint = lintAndNormalizeNarrative(emptyDefault, emptySummary);
+  assert.deepEqual(emptyLint.fixes, [], `Empty-year default narrative must pass with 0 fixes, got: ${JSON.stringify(emptyLint.fixes)}`);
+
+  // 4. Non-destructive surgical sanitizer: cleans punctuation/salutation IN-PLACE while preserving Agent creativity & guarding Card 09 attribution
+  const agentRaw = {
+    source: "agent-crafted",
+    authorModel: "test-llm",
+    defaultLang: "zh",
+    defaultTone: "roast", // legacy tone key -> deadpan
+    i18n: {
+      zh: {
+        roast: {
+          yearKeyword: "造梦", // creative 2-char ZH keyword MUST be preserved (no pool prison!)
+          personaTitle: "把主力项目磨透的人",
+          personaBadge: "CUSTOM BADGE",
+          personaSubtitle: "装了 68 个技能——常用的就那十几个", // em-dash cleaned in-place!
+          coverObservation: "214 天里你大部分时候问完就走——只在 Project #A 上死磕了 912 轮！！", // em-dash + !! cleaned in-place, NOT replaced with fallback!
+          closingNote: "亲爱的碳基搭子：今年我一共接了你 684 个会话，陪你走了很久。", // hard factual bug: total 684 sessions attributed to Claude (268) -> fallback
+          letterSign: "替你改过 93 版的",
+          highlights: ["自定义海报亮点 1", "自定义海报亮点 2"],
+        },
+        warm: {
+          yearKeyword: "太长了不合印章", // >2 CJK chars -> invalid geometry -> fallback
+          coverObservation: "214 个活跃日里，你把 912 轮集中押在 Project #A 上。",
+          closingNote: "亲爱的碳基搭子：这一年我接了你 268 个会话，最晚一次停在 10 月 24 日凌晨 3 点 47 分。",
+        },
+      },
+      en: {
+        flex: {
+          yearKeyword: "HUSTLE", // creative 6-letter EN keyword MUST be preserved!
+          coverObservation: "214 active days — mostly in Project #A!!", // em-dash + !! -> telemetry cleans to commas & period in-place!
+          closingNote: "DEAR CARBON PARTNER, — I handled 268 of your sessions across 162 days!", // salutation stripped & ! cleaned in-place!
+        },
+      },
+    },
+  };
+
+  const linted = lintAndNormalizeNarrative(agentRaw, demo.summary);
+  assert.equal(linted.narrative.defaultTone, "deadpan", "Legacy roast defaultTone must normalize to deadpan");
+  assert.deepEqual(Object.keys(linted.narrative.i18n.zh), CANONICAL_TONES);
+
+  const zhDeadpan = linted.narrative.i18n.zh.deadpan;
+  const fbZhDeadpan = demo.summary.defaultNarrative.i18n.zh.deadpan;
+  assert.equal(zhDeadpan.yearKeyword, "造梦", "Creative 2-char ZH keyword must be preserved");
+  assert.equal(zhDeadpan.personaBadge, "CUSTOM BADGE", "Agent custom personaBadge must be preserved");
+  assert.equal(zhDeadpan.personaSubtitle, "装了 68 个技能，常用的就那十几个", "Em-dash must be replaced in-place with comma");
+  assert.equal(zhDeadpan.roastSummary, "214 天里你大部分时候问完就走，只在 Project #A 上死磕了 912 轮！", "Agent prose must be preserved with in-place punctuation cleanup, never nuked to fallback");
+  assert.equal(zhDeadpan.letter, fbZhDeadpan.letter, "Total-session misattribution in Card 09 must still fall back");
+  assert.equal(zhDeadpan.letterSign, "替你改过 93 版的 · Claude Code", "Custom letterSign must be preserved and synced with lead agent name");
+  assert.deepEqual(zhDeadpan.highlights, ["自定义海报亮点 1", "自定义海报亮点 2"], "Agent highlights must be preserved");
+  assert.ok(linted.fixes.some((f) => f.slot === "closingNote" && f.reason === "letter_attributes_total_sessions_to_lead"));
+
+  // Oversized keyword falls back cleanly while valid prose stays intact
+  assert.equal(linted.narrative.i18n.zh.fieldnotes.yearKeyword, demo.summary.defaultNarrative.i18n.zh.fieldnotes.yearKeyword);
+  assert.ok(linted.narrative.i18n.zh.fieldnotes.roastSummary.includes("912 轮"));
+
+  // EN telemetry: creative keyword preserved, em-dash/!!/legacy salutation cleaned in-place
+  const enTel = linted.narrative.i18n.en.telemetry;
+  assert.equal(enTel.yearKeyword, "HUSTLE");
+  assert.equal(enTel.roastSummary, "214 active days, mostly in Project #A.");
+  assert.equal(enTel.letter, "I handled 268 of your sessions across 162 days.");
+
+  // 5. Project #A prose & project-list replacement across all 3 privacy modes (personal / alias / redact)
+  const vmPersonal = buildViewModel({ summary: demo.summary, narrative: demo.narrative, localLabels: demo.localLabels, lang: "zh", tone: "deadpan", options: { privacyMode: "personal" } });
+  const vmAlias = buildViewModel({ summary: demo.summary, narrative: demo.narrative, localLabels: demo.localLabels, lang: "zh", tone: "deadpan", options: { privacyMode: "alias" } });
+  const vmAliasEn = buildViewModel({ summary: demo.summary, narrative: demo.narrative, localLabels: demo.localLabels, lang: "en", tone: "deadpan", options: { privacyMode: "alias" } });
+  const vmRedact = buildViewModel({ summary: demo.summary, narrative: demo.narrative, localLabels: demo.localLabels, lang: "zh", tone: "deadpan", options: { privacyMode: "redact" } });
+  assert.ok(vmPersonal.persona.roast.includes("agent-eval-bench") && !vmPersonal.persona.roast.includes("Project #A"), "Personal mode must replace Project #A in cover copy");
+  assert.ok(vmPersonal.letter.text.includes("agent-eval-bench") && !vmPersonal.letter.text.includes("Project #A"), "Personal mode must replace Project #A in letter copy");
+  assert.ok(vmAlias.persona.roast.includes("神秘项目 A") && !vmAlias.persona.roast.includes("Project #A"), "ZH alias mode must render friendly 神秘项目 A in cover prose");
+  assert.ok(vmAlias.letter.text.includes("神秘项目 A") && !vmAlias.letter.text.includes("Project #A"), "ZH alias mode must render friendly 神秘项目 A in letter prose");
+  assert.equal(vmAlias.projects.projects[0].name, "神秘项目 A", "ZH alias mode must render 神秘项目 A on Projects card");
+  assert.equal(vmAlias.milestones.metaProject, "神秘项目 A", "ZH alias mode must render 神秘项目 A on Milestones card");
+  assert.ok(vmAliasEn.persona.roast.includes("Project A") && !vmAliasEn.persona.roast.includes("Project #A"), "EN alias mode must render Project A (no #) in cover prose");
+  assert.ok(vmAliasEn.letter.text.includes("Project A") && !vmAliasEn.letter.text.includes("Project #A"), "EN alias mode must render Project A (no #) in letter prose");
+  assert.equal(vmAliasEn.projects.projects[0].name, "Project A", "EN alias mode must render Project A (no #) on Projects card");
+  assert.equal(vmAliasEn.milestones.metaProject, "Project A", "EN alias mode must render Project A (no #) on Milestones card");
+  assert.ok(vmRedact.persona.roast.includes("头号项目") && !vmRedact.persona.roast.includes("Project #A"), "Redact mode must use natural phrase instead of Project #A in ZH prose");
+
+  const { redactMosaicCells } = await import("../src/web/export.js");
+  const mosaicA = redactMosaicCells("demo-a", 120, 16);
+  const mosaicA2 = redactMosaicCells("demo-a", 120, 16);
+  assert.deepEqual(mosaicA, mosaicA2, "Pixel-block mosaic must be deterministic for the same seed");
+  assert.equal(mosaicA.rows, 4, "Standard 16px mosaic should use 4 rows of 4px pixel blocks");
+  assert.ok(mosaicA.cells.length > 20 && new Set(mosaicA.cells.map((c) => c.a)).size >= 4, "Mosaic cells must have varied monochrome ink opacities");
+
+  const vmRedactEn = buildViewModel({ summary: demo.summary, narrative: demo.narrative, localLabels: demo.localLabels, lang: "en", tone: "deadpan", options: { privacyMode: "redact" } });
+  assert.ok(vmRedactEn.persona.roast.includes("your main repo") && !vmRedactEn.persona.roast.includes("Project #A"), "Redact mode must use natural phrase instead of Project #A in EN prose");
+
+  // 6. SKILL.md frontmatter description must stay <= 1024 characters for Codex CLI compatibility
+  const skillMd = fs.readFileSync(path.resolve(__dirname, "../SKILL.md"), "utf8");
+  const fmMatch = skillMd.match(/^---\n([\s\S]*?)\n---/);
+  assert.ok(fmMatch, "SKILL.md must have YAML frontmatter");
+  const descMatch = fmMatch[1].match(/description:\s*>-\n([\s\S]*?)(?:\n[a-zA-Z0-9_-]+:|\s*$)/);
+  assert.ok(descMatch, "SKILL.md frontmatter must have folded description");
+  const descText = descMatch[1].replace(/^\s+/gm, "").replace(/\n+/g, " ").trim();
+  assert.ok(descText.length <= 1024, `SKILL.md description must be <= 1024 chars for Codex CLI, got ${descText.length}`);
+});
+
+test("Node 18+ compatibility fallbacks (SQLite python3/cli + zstd cli), share summary, and multi-style video music", async () => {
+  const { openSqliteReadOnly, streamZstdJsonl } = await import("../src/adapters/utils.mjs");
+  const { buildShareSummaryText } = await import("../src/web/export.js");
+  const { VIDEO_EDITIONS, VIDEO_MUSIC_TRACKS, getVideoMusicLabel, resolveVideoMusicTrack } = await import("../src/web/video.js");
+  const { VID_AUDIO_BANK } = await import("../src/web/video-audio-data.js");
+
+  const home = mkTempHome();
+  try {
+    // 1. SQLite read-only fallback backends (python3 stdlib sqlite3 & sqlite3 CLI & graceful none)
+    const dbPath = path.join(home, "compat.sqlite");
+    const seedDb = new DatabaseSync(dbPath);
+    seedDb.exec("CREATE TABLE items (id TEXT, score INTEGER, raw BLOB)");
+    seedDb.prepare("INSERT INTO items (id, score, raw) VALUES (?, ?, ?)").run("alpha", 42, Buffer.from("hello-utf8", "utf8"));
+    seedDb.prepare("INSERT INTO items (id, score, raw) VALUES (?, ?, ?)").run("beta", 99, Buffer.from('{"k":"v"}', "utf8"));
+    seedDb.close();
+
+    for (const backend of ["node", "python3", "sqlite3"]) {
+      const opened = await openSqliteReadOnly(dbPath, { forceBackend: backend });
+      assert.ok(opened && opened.db && !opened.error, `SQLite backend ${backend} should open cleanly: ${opened?.error}`);
+      const allRows = opened.db.prepare("SELECT id, score, raw FROM items ORDER BY score ASC").all();
+      assert.equal(allRows.length, 2, `Backend ${backend} should return 2 rows`);
+      assert.equal(allRows[0].id, "alpha");
+      assert.equal(allRows[0].score, 42);
+      const raw0 = allRows[0].raw instanceof Uint8Array ? Buffer.from(allRows[0].raw).toString("utf8") : String(allRows[0].raw);
+      assert.equal(raw0, "hello-utf8");
+      const oneRow = opened.db.prepare("SELECT id, score FROM items WHERE id = ?").get("beta");
+      assert.equal(oneRow?.id, "beta");
+      assert.equal(oneRow?.score, 99);
+      const missingRow = opened.db.prepare("SELECT id FROM items WHERE id = ?").get("does-not-exist");
+      assert.equal(missingRow, undefined);
+      opened.db.close();
+    }
+
+    const noneOpened = await openSqliteReadOnly(dbPath, { forceBackend: "none" });
+    assert.ok(noneOpened && noneOpened.error && !noneOpened.db, "Missing SQLite backend must return graceful error object without throwing");
+
+    // 2. Zstd streaming fallback (node built-in + zstd CLI + graceful none)
+    const zstdPath = path.join(home, "compat.jsonl.zstd");
+    const sampleJsonl = `${JSON.stringify({ type: "session", id: "z1" })}\n${JSON.stringify({ type: "msg", text: "ok" })}\n`;
+    fs.writeFileSync(zstdPath, zlib.zstdCompressSync(Buffer.from(sampleJsonl, "utf8")));
+
+    const nodeObjs = [];
+    await streamZstdJsonl(zstdPath, (o) => nodeObjs.push(o), { forceBackend: "node" });
+    assert.equal(nodeObjs.length, 2);
+    assert.equal(nodeObjs[0].id, "z1");
+
+    const cliObjs = [];
+    await streamZstdJsonl(zstdPath, (o) => cliObjs.push(o), { forceBackend: "cli" });
+    assert.equal(cliObjs.length, 2);
+    assert.equal(cliObjs[1].text, "ok");
+
+    await assert.rejects(() => streamZstdJsonl(zstdPath, () => {}, { forceBackend: "none" }), /zstd/);
+
+    // 3. package.json Node 18+ engines & npm files whitelist
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf8"));
+    assert.match(pkg.engines.node, />=18\./, "package.json must allow Node >= 18");
+    assert.ok(Array.isArray(pkg.files) && pkg.files.includes("bin/") && pkg.files.includes("src/"), "package.json must declare clean npm files list");
+
+    // 4. Share summary text (ZH/EN + hideCost + hideSource + customOwner)
+    const demo = buildDemoBundle();
+    const vmZh = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang: "zh", options: { customOwner: "陈同学" } });
+    const shareZh = buildShareSummaryText(vmZh);
+    assert.ok(shareZh.includes("陈同学 的硅基搭子") && shareZh.includes("lonelymoon87/silicon-buddy-wrapped") && !shareZh.includes("npx ") && shareZh.includes("$2,847"));
+
+    const vmHide = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang: "en", options: { hideCost: true, hideSource: true } });
+    const shareEnHidden = buildShareSummaryText(vmHide);
+    assert.ok(!shareEnHidden.includes("$2,846") && !shareEnHidden.includes("lonelymoon87/silicon-buddy-wrapped") && shareEnHidden.includes("#SiliconBuddy"));
+
+    // 5. Core studio CC-BY video music bank (all 8 tracks) & 3 pacing editions
+    assert.equal(VIDEO_MUSIC_TRACKS.length, 9, "Should expose auto + all 8 Core CC-BY studio music styles");
+    assert.equal(VIDEO_EDITIONS.length, 3, "Should expose 3 selectable pacing/motion editions (kinetic / cinema / snappy)");
+    for (const tid of ["lofi", "synthwave", "electro", "indie", "guofeng", "bossa", "shuffle", "minimal"]) {
+      const tr = VID_AUDIO_BANK[tid];
+      assert.ok(
+        tr && ["CC-BY-3.0", "CC-BY-4.0"].includes(tr.license) && tr.title && tr.artist && tr.bpm >= 75 && tr.b64 && tr.b64.length > 10000,
+        `Embedded CC-BY track ${tid} must be present`
+      );
+    }
+    assert.equal(resolveVideoMusicTrack("auto", "receipt"), "lofi");
+    assert.equal(resolveVideoMusicTrack("auto", "ink"), "synthwave");
+    assert.equal(resolveVideoMusicTrack("auto", "acid"), "electro");
+    assert.equal(resolveVideoMusicTrack("auto", "risograph"), "indie");
+    assert.equal(resolveVideoMusicTrack("auto", "guofeng"), "guofeng");
+    assert.equal(resolveVideoMusicTrack("minimal", "receipt"), "minimal");
+    assert.equal(resolveVideoMusicTrack("bossa", "receipt"), "bossa");
+    assert.equal(resolveVideoMusicTrack("shuffle", "receipt"), "shuffle");
+    assert.equal(resolveVideoMusicTrack("custom", "receipt"), "custom");
+    assert.ok(/深夜吉他/.test(getVideoMusicLabel("auto", "ink", false)));
+    assert.ok(/红墙/.test(getVideoMusicLabel("auto", "guofeng", false)));
+    assert.ok(getVideoMusicLabel("custom", "receipt", true, "my-track.mp3").includes("my-track.mp3"));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Static audit: scanner, CLI, and plugin host code contain zero outbound network calls", () => {
+  const root = path.resolve(__dirname, "..");
+  const filesToAudit = [
+    path.join(root, "bin/cli.mjs"),
+    path.join(root, "src/node-version.mjs"),
+    path.join(root, "src/open-browser.mjs"),
+    path.join(root, "src/aggregate.mjs"),
+    path.join(root, "src/narrative-engine.mjs"),
+    path.join(root, "src/packet.mjs"),
+    path.join(root, "src/pricing.mjs"),
+    path.join(root, "src/redact.mjs"),
+    path.join(root, "src/checkup-preview.mjs"),
+    path.join(root, "plugins/silicon-buddy-wrapped/bin/cli.mjs"),
+    path.join(root, "packages/dsh/lib/index.js"),
+    path.join(root, "packages/dsh/lib/core-bridge.js"),
+    ...fs
+      .readdirSync(path.join(root, "src/adapters"))
+      .filter((f) => f.endsWith(".mjs"))
+      .map((f) => path.join(root, "src/adapters", f)),
+  ];
+
+  for (const f of filesToAudit) {
+    assert.ok(fs.existsSync(f), `Required audited file is missing: ${f}`);
+    const code = fs.readFileSync(f, "utf8");
+    assert.ok(!/\bfetch\s*\(/.test(code), `${f} must not call fetch()`);
+    assert.ok(!/\bhttps?\.(get|request)\s*\(/.test(code), `${f} must not make outbound HTTP requests`);
+    assert.ok(!/\bnew\s+WebSocket\s*\(/.test(code), `${f} must not open WebSocket connections`);
+    assert.ok(!/node:https|node:dgram|node:tls|node:net/.test(code), `${f} must not import outbound network modules`);
+  }
+});
+
+test("Tone order defaults to fieldnotes, Card 06 uses 核心项目榜, and Palace Red (guofeng) aligns all 9 classical titles across headers, view model, and video chapters", async () => {
+  const { CANONICAL_TONES, DEFAULT_TONE, normalizeToneKey: engineNormTone } = await import("../src/narrative-engine.mjs");
+  const {
+    CARD_IDS,
+    CARD_META,
+    SKIN_SPECS,
+    TONE_KEYS,
+    getSkinHeader,
+    getToneOptions,
+    normalizeToneKey,
+  } = await import("../src/web/export.js");
+  await import("../src/web/themes-art.js");
+  const { getVideoChapters } = await import("../src/web/video.js");
+
+  // 1. Canonical tone order & default = fieldnotes
+  assert.deepEqual(CANONICAL_TONES, ["fieldnotes", "telemetry", "deadpan"]);
+  assert.deepEqual(TONE_KEYS, ["fieldnotes", "telemetry", "deadpan"]);
+  assert.equal(DEFAULT_TONE, "fieldnotes");
+  assert.equal(engineNormTone(), "fieldnotes");
+  assert.equal(engineNormTone("unknown"), "fieldnotes");
+  assert.equal(normalizeToneKey(), "fieldnotes");
+  assert.equal(normalizeToneKey("unknown"), "fieldnotes");
+  assert.equal(getToneOptions({}, {}).defaultTone, "fieldnotes");
+
+  const demo = buildDemoBundle();
+  assert.equal(demo.narrative.defaultTone, "fieldnotes");
+  assert.equal(getToneOptions(demo.narrative, demo.summary).defaultTone, "fieldnotes");
+  const vmDefaultTone = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang: "zh", theme: "receipt" });
+  assert.equal(vmDefaultTone.tone, "fieldnotes");
+
+  const indexHtml = fs.readFileSync(path.resolve(__dirname, "../src/web/index.html"), "utf8");
+  const idxFieldnotes = indexHtml.indexOf('id="toneFieldnotesBtn"');
+  const idxTelemetry = indexHtml.indexOf('id="toneTelemetryBtn"');
+  const idxDeadpan = indexHtml.indexOf('id="toneDeadpanBtn"');
+  assert.ok(idxFieldnotes > 0 && idxFieldnotes < idxTelemetry && idxTelemetry < idxDeadpan, "index.html tone buttons must follow fieldnotes -> telemetry -> deadpan");
+  assert.match(indexHtml, /id="toneFieldnotesBtn"[^>]*class="seg-btn active"[^>]*aria-pressed="true"/);
+
+  // 2. Card 06 generic Chinese name = 核心项目榜 (EN stays Project Roll Call)
+  assert.equal(CARD_META.projects.kicker, "PROJECTS · 核心项目榜");
+  assert.equal(SKIN_SPECS.acid.kickerMap.zh.projects.kicker, "核心项目榜");
+  assert.equal(SKIN_SPECS.risograph.kickerMap.zh.projects.kicker, "核心项目榜");
+  assert.equal(vmDefaultTone.projects.title, "核心项目榜");
+  const vmEn = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang: "en", theme: "receipt" });
+  assert.equal(vmEn.projects.title, "Project Roll Call");
+  const chReceipt = getVideoChapters(false, "receipt");
+  assert.ok(chReceipt.some((c) => c.label === "核心项目榜"), "Receipt video chapters must use 核心项目榜");
+
+  // 3. Palace Red (guofeng) 9 cards classical scroll titles & internal titles
+  const expectedGuofengZh = {
+    cover: "人物志",
+    sbti: "御批品鉴",
+    receipt: "户部钱粮簿",
+    arena: "群英谱",
+    models: "天工神机榜",
+    projects: "工部营建录",
+    toolkit: "百工秘籍志",
+    milestones: "寅夜记事历",
+    letter: "尺素手札",
+  };
+  const cnNums = ["壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"];
+  CARD_IDS.forEach((cid, i) => {
+    assert.equal(SKIN_SPECS.guofeng.kickerMap.zh[cid], expectedGuofengZh[cid], `guofeng kickerMap.zh.${cid}`);
+    const hd = getSkinHeader("guofeng", cid, "zh", demo.summary.year, { deck: CARD_IDS });
+    assert.equal(hd.kickerText, `卷${cnNums[i]} · ${expectedGuofengZh[cid]}`, `guofeng header for ${cid}`);
+  });
+
+  const vmGf = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang: "zh", theme: "guofeng" });
+  assert.equal(vmGf.sbti.headerTitle, "御批品鉴");
+  assert.equal(vmGf.sbti.coverBandKicker, "SBTI · 御批品鉴");
+  assert.equal(vmGf.receipt.storeBrand, "户部算力钱粮簿");
+  assert.equal(vmGf.arena.title, "群英谱");
+  assert.equal(vmGf.models.title, "天工神机榜");
+  assert.equal(vmGf.projects.title, "工部营建录");
+  assert.equal(vmGf.toolkit.title, "百工秘籍志");
+  assert.equal(vmGf.milestones.title, "寅夜记事历");
+  assert.equal(vmGf.letter.title, "尺素手札");
+  assert.equal(vmGf.letter.postmarkSub, "尺素手札");
+
+  const chGf = getVideoChapters(false, "guofeng");
+  assert.deepEqual(
+    chGf.map((c) => c.label),
+    ["人物志", "御批品鉴", "户部钱粮簿", "群英谱 & 天工神机榜", "工部营建录", "百工秘籍志", "寅夜记事历", "尺素手札"]
+  );
+});

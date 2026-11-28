@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="receipt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Silicon Buddy · 硅基搭子总结</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app" data-side="closed">
+
+    <!-- ============ Topbar (52px) ============ -->
+    <header id="topbar" class="tb">
+      <div class="tb-brand">
+        <button id="sideToggleBtn" class="icon-btn tb-menu" type="button" aria-label="打开设置" aria-controls="sidebar" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+        </button>
+        <img id="brandMascot" class="tb-mascot" alt="" aria-hidden="true" width="32" height="32" />
+        <div class="tb-brand-text">
+          <div class="tb-brand-row">
+            <h1 id="brandTitle" class="tb-title">硅基搭子总结</h1>
+            <span id="demoTag" class="tb-tag is-demo hidden" title="当前为演示数据，不代表你的真实使用记录">演示数据</span>
+          </div>
+          <span id="periodTag" class="tb-range">2026.01.01 – 2026.12.31</span>
+        </div>
+      </div>
+
+      <div class="tb-controls">
+        <button id="evalOpenBtn" class="tb-lab" type="button" data-status="idle" aria-haspopup="dialog" aria-controls="evalModal">
+          <i class="lab-led" aria-hidden="true"></i>
+          <span id="evalOpenLabel">Agent 体检</span>
+          <span class="tb-lab-tag" aria-hidden="true">Beta</span>
+        </button>
+
+        <div id="appearanceGroup" class="tb-appearance">
+          <div class="tb-ctl-group">
+            <span id="toneGroupLabel" class="tb-ctl-lbl">文案风格</span>
+            <div id="toneControl" class="seg seg-tone" role="group" aria-labelledby="toneGroupLabel">
+              <button id="toneFieldnotesBtn" class="seg-btn active" type="button" data-tone="fieldnotes" aria-pressed="true">搭子手记</button>
+              <button id="toneTelemetryBtn" class="seg-btn" type="button" data-tone="telemetry" aria-pressed="false">年度实录</button>
+              <button id="toneDeadpanBtn" class="seg-btn" type="button" data-tone="deadpan" aria-pressed="false">冷面吐槽</button>
+            </div>
+          </div>
+          <div class="tb-ctl-group">
+            <span id="themeGroupLabel" class="tb-ctl-lbl">视觉主题</span>
+            <div id="themeControl" class="seg seg-swatches" role="group" aria-labelledby="themeGroupLabel">
+              <button id="themeReceiptBtn" class="seg-btn swatch-btn active" type="button" data-theme="receipt" title="热敏小票" aria-pressed="true"><i class="swatch-dot receipt" aria-hidden="true"></i><span class="swatch-name">热敏小票</span></button>
+              <button id="themeInkBtn" class="seg-btn swatch-btn" type="button" data-theme="ink" title="深夜终端" aria-pressed="false"><i class="swatch-dot ink" aria-hidden="true"></i><span class="swatch-name">深夜终端</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div id="langControl" class="seg seg-lang" role="group" aria-label="Language">
+          <button id="langZhBtn" class="seg-btn active" type="button" title="切换为中文" aria-pressed="true">中</button>
+          <button id="langEnBtn" class="seg-btn" type="button" title="Switch to English" aria-pressed="false">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ============ Sidebar (280px / drawer ≤960) ============ -->
+    <aside id="sidebar" class="sb" aria-label="导出与设置">
+      <div class="sb-drawer-head">
+        <span id="drawerTitle">设置</span>
+        <button id="sideCloseBtn" class="icon-btn" type="button" aria-label="关闭设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+
+      <div class="sb-scroll">
+        <div id="drawerAppearanceSlot" class="sb-drawer-slot"></div>
+
+        <!-- 01 导出图片 -->
+        <section class="sb-sec" style="--d:0" aria-labelledby="secImgTitle">
+          <header class="sb-head"><span class="sb-idx" data-cn="壹">01</span><h2 id="secImgTitle">导出图片</h2></header>
+          <div class="sb-stack">
+            <button id="exportAllBtn" class="act act-pri" type="button" aria-haspopup="dialog" aria-controls="posterModal">
+              <span id="exportAllLabel">导出全套 9 张</span>
+              <span id="exportAllMeta" class="act-meta">3:4 × 9</span>
+            </button>
+            <div class="act-row">
+              <button id="exportCurrentBtn" class="act act-tile" type="button" aria-haspopup="dialog" aria-controls="posterModal">
+                <span id="exportCurrentLabel">当前卡片</span><span class="act-meta">3:4</span>
+              </button>
+              <button id="exportSbtiBtn" class="act act-tile" type="button" aria-haspopup="dialog" aria-controls="posterModal">
+                <span id="exportSbtiLabel">SBTI 鉴定卡</span><span class="act-meta">3:4</span>
+              </button>
+            </div>
+            <div class="act-row">
+              <button id="exportPosterBtn" class="act act-tile" type="button" aria-haspopup="dialog" aria-controls="posterModal">
+                <span id="exportPosterLabel">汇总海报</span><span class="act-meta">9:16</span>
+              </button>
+              <button id="exportWideBentoBtn" class="act act-tile" type="button" aria-haspopup="dialog" aria-controls="posterModal">
+                <span id="exportWideBentoLabel">横版战报</span><span class="act-meta">16:9</span>
+              </button>
+            </div>
+            <button id="exportLongReceiptBtn" class="act act-tile act-long" type="button" aria-haspopup="dialog" aria-controls="posterModal">
+              <span id="exportLongReceiptLabel">连打长小票</span><span class="act-meta">58mm</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 02 导出视频 -->
+        <section class="sb-sec" style="--d:1" aria-labelledby="secVidTitle">
+          <header class="sb-head"><span class="sb-idx" data-cn="贰">02</span><h2 id="secVidTitle">导出视频</h2></header>
+          <div class="sb-stack">
+            <div id="videoAspectControl" class="seg seg-fill" role="radiogroup" aria-label="视频比例">
+              <button class="aspect-btn active" type="button" data-aspect="9x16" role="radio" aria-checked="true">
+                <i class="aspect-glyph is-portrait" aria-hidden="true"></i><span id="aspectPortraitTitle">竖屏 9:16</span>
+              </button>
+              <button class="aspect-btn" type="button" data-aspect="16x9" role="radio" aria-checked="false">
+                <i class="aspect-glyph is-landscape" aria-hidden="true"></i><span id="aspectLandscapeTitle">横屏 16:9</span>
+              </button>
+            </div>
+            <button id="exportVideoBtn" class="act act-pri" type="button" aria-haspopup="dialog" aria-controls="videoModal">
+              <span id="exportVideoTitle">生成预览</span>
+              <span id="exportVideoDesc" class="act-meta">33s</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 03 隐私设置 -->
+        <section class="sb-sec" style="--d:2" aria-labelledby="secPrivacyTitle">
+          <header class="sb-head"><span class="sb-idx" data-cn="叁">03</span><h2 id="secPrivacyTitle">隐私设置</h2></header>
+          <div class="f-row">
+            <span id="privacyModeLabel" class="f-lbl">项目名称</span>
+            <div id="privacyModeControl" class="seg seg-fill seg-3" role="radiogroup" aria-labelledby="privacyModeLabel">
+              <button class="seg-btn" type="button" data-privacy="personal" role="radio" aria-checked="false">原样</button>
+              <button class="seg-btn" type="button" data-privacy="alias" role="radio" aria-checked="false">代号</button>
+              <button class="seg-btn" type="button" data-privacy="redact" role="radio" aria-checked="false">马赛克</button>
+            </div>
+          </div>
+          <label class="sw-row"><span id="hideCostTitle">隐藏金额</span><input id="hideCostToggle" class="switch" type="checkbox" role="switch" /></label>
+          <label class="sw-row"><span id="hideSourceTitle">隐藏生成来源</span><input id="hideSourceToggle" class="switch" type="checkbox" role="switch" /></label>
+        </section>
+
+        <!-- 04 封面微调 -->
+        <details id="tweakDetails" class="sb-sec sb-details" style="--d:3" open>
+          <summary class="sb-head"><span class="sb-idx" data-cn="肆">04</span><h2 id="secTweakTitle">封面微调</h2></summary>
+          <div class="sb-stack">
+            <label class="f-row"><span id="customOwnerLabel" class="f-lbl">公开昵称</span><input id="customOwnerInput" class="f-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="可选，如：陈同学" /></label>
+            <p id="customOwnerHint" class="f-hint">留空不显示；填写后会印在导出的图片与视频中</p>
+            <label class="f-row"><span id="customKeywordLabel" class="f-lbl">年度词</span><input id="customKeywordInput" class="f-input" type="text" maxlength="2" autocomplete="off" spellcheck="false" placeholder="当前：连轴" /></label>
+            <label class="f-row"><span id="customTitleLabel" class="f-lbl">封面称号</span><input id="customTitleInput" class="f-input" type="text" maxlength="22" autocomplete="off" spellcheck="false" placeholder="自定义封面标题" /></label>
+            <p id="tweakLiveHint" class="f-hint f-hint-live">以上微调即时生效，无需保存</p>
+            <div class="sb-rewrite-wrap">
+              <button id="copyRewriteBtn" class="act act-ghost" type="button"><span id="copyRewriteTitle">想重写全部文案？复制重写指令</span></button>
+            </div>
+          </div>
+        </details>
+
+        <!-- 05 云端 PA (Beta · reserved, hidden in formal UI) -->
+        <section id="paSection" class="sb-sec sb-pa" style="--d:4" aria-labelledby="secPaTitle" hidden>
+          <header class="sb-head sb-head-pa">
+            <span class="sb-idx" data-cn="伍">05</span>
+            <h2 id="secPaTitle">云端 PA</h2>
+            <span class="tb-lab-tag sb-beta-tag" aria-hidden="true">Beta</span>
+            <button
+              id="paInfoBtn"
+              class="info-tip-btn"
+              type="button"
+              interestfor="paInfoPopover"
+              popovertarget="paInfoPopover"
+              popovertargetaction="show"
+              aria-label="了解云端 PA（Beta）说明"
+            >?</button>
+            <div id="paInfoPopover" class="info-popover" popover="hint" role="tooltip">
+              <p id="paInfoText" class="info-popover-body">Beta 实验功能；开启后并入云端 PA（如 Meta Muse / Grok Bot）数据。云端 PA 可能仅含本机近期缓存或从云端 VM 导出的脱敏包，且部分订阅制 PA 不含精确 Token 账单。</p>
+              <p id="paInfoExtra" class="info-popover-note"></p>
+            </div>
+          </header>
+          <label id="paToggleRow" class="sw-row sw-pa">
+            <span id="paToggleLabel">包含 PA 数据</span>
+            <input id="paToggle" class="switch" type="checkbox" role="switch" />
+          </label>
+        </section>
+      </div>
+
+      <footer class="sb-foot">
+        <button id="aboutOpenBtn" class="sb-foot-btn" type="button" aria-haspopup="dialog" aria-controls="aboutModal">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6v.2" /></svg>
+          <span id="aboutOpenLabel">关于</span>
+        </button>
+        <a id="repoLink" class="icon-btn sb-foot-gh" href="https://github.com/lonelymoon87/silicon-buddy-wrapped" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub">
+          <svg class="gh" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" /></svg>
+        </a>
+      </footer>
+    </aside>
+    <button id="sideScrim" class="sb-scrim" type="button" tabindex="-1" aria-label="关闭设置"></button>
+
+    <!-- ============ Stage ============ -->
+    <main id="stage" class="stage" aria-label="故事卡预览">
+      <div id="deskDecor" class="desk-decor" aria-hidden="true"></div>
+      <div id="stageView" class="stage-canvas">
+        <button id="prevBtn" class="nav-arrow" type="button" aria-label="上一张">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <figure class="proof">
+          <div id="storyBars" class="story-bars" role="group" aria-label="卡片进度"></div>
+          <div class="proof-sheet">
+            <div id="cardStage" class="card-stage"></div>
+          </div>
+          <figcaption id="proofSlug" class="proof-slug">
+            <span id="cardCounter" class="card-counter">01 / 09</span>
+            <button id="sbtiCodexBtn" class="sbti-codex-pill hidden" type="button" aria-haspopup="dialog" aria-controls="sbtiGuideModal" data-export="skip"></button>
+            <span id="proofSpec" class="proof-spec">3:4 · 1080×1440</span>
+          </figcaption>
+        </figure>
+        <button id="nextBtn" class="nav-arrow" type="button" aria-label="下一张">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+        </button>
+      </div>
+      <div id="exportStatus" class="stage-toast" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <!-- ============ Agent 体检（Beta · Layer-0 快速初诊） ============ -->
+  <dialog id="evalModal" class="dlg dlg-lab" closedby="any" aria-labelledby="evalTitle">
+    <header class="dlg-head dlg-head-checkup">
+      <img id="evalDoctorMascot" class="eval-doc-mascot" alt="" aria-hidden="true" width="54" height="54" />
+      <div class="dlg-head-text">
+        <p id="evalKicker" class="dlg-kicker">Agent 体检</p>
+        <h2 id="evalTitle" class="dlg-title">Agent 体检</h2>
+        <p id="evalSample" class="dlg-sub"></p>
+        <div id="evalSummary" class="lab-summary"></div>
+      </div>
+      <div class="dlg-head-actions">
+        <form method="dialog" class="dlg-close-form">
+          <button id="evalCloseBtn" class="icon-btn" value="close" aria-label="关闭" title="关闭">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </form>
+      </div>
+    </header>
+    <div class="dlg-body">
+      <div id="checkupV2Host" class="ck-host" hidden></div>
+      <section id="evalLegacyMetricsSec" class="dlg-sec" aria-labelledby="evalMetricsTitle">
+        <h3 class="dlg-sec-h"><span id="evalMetricsTitle">核心指标</span><span id="evalMetricsCount">5 项</span></h3>
+        <ol id="evalMetrics" class="lab-metrics"></ol>
+      </section>
+      <section id="evalMatrixSec" class="dlg-sec" aria-labelledby="evalMatrixTitle">
+        <h3 class="dlg-sec-h"><span id="evalMatrixTitle">多端工况</span><span id="evalMatrixCount"></span></h3>
+        <div class="lab-matrix-wrap" tabindex="0" role="region" aria-labelledby="evalMatrixTitle">
+          <table class="lab-matrix">
+            <thead>
+              <tr>
+                <th id="evalColAgent" scope="col">Agent</th>
+                <th id="evalColTpt" scope="col" class="num">吞吐 · P90</th>
+                <th id="evalColRw" scope="col" class="num">返工</th>
+                <th id="evalColRole" scope="col">角色</th>
+              </tr>
+            </thead>
+            <tbody id="evalMatrix"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <footer class="dlg-foot">
+      <p id="evalFoot" class="dlg-note"></p>
+      <span id="evalStatus" class="dlg-status" role="status" aria-live="polite"></span>
+      <div class="dlg-actions">
+        <button id="evalCopyMdBtn" class="act" type="button">复制 Markdown 报告</button>
+        <button id="evalExportPngBtn" class="act act-pri" type="button">导出体检图 PNG</button>
+      </div>
+    </footer>
+  </dialog>
+
+  <!-- ============ 图片导出预览（单卡 / SBTI / 全套 9 张 / 9:16 汇总海报 / 16:9 横版战报 / 58mm 连打长小票） ============ -->
+  <dialog id="posterModal" class="dlg dlg-poster" closedby="any" aria-labelledby="posterTitle">
+    <header class="dlg-head">
+      <div class="dlg-head-text">
+        <p id="posterKicker" class="dlg-kicker">SUMMARY POSTER · 9:16</p>
+        <h2 id="posterTitle" class="dlg-title">汇总海报预览</h2>
+      </div>
+      <button id="posterBackBtn" class="act poster-back" type="button" hidden>← 返回全套 9 张</button>
+      <div id="posterModeControl" class="seg poster-tabs" role="tablist" aria-label="单图格式">
+        <button class="seg-btn active" type="button" role="tab" data-mode="poster" aria-selected="true">9:16 海报</button>
+        <button class="seg-btn" type="button" role="tab" data-mode="wide" aria-selected="false">16:9 战报</button>
+        <button class="seg-btn" type="button" role="tab" data-mode="receipt" aria-selected="false">58mm 小票</button>
+      </div>
+      <form method="dialog" class="dlg-close-form">
+        <button id="posterCloseBtn" class="icon-btn" value="close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </form>
+    </header>
+    <div class="dlg-body poster-body">
+      <div id="posterPreviewHost" class="poster-preview"></div>
+    </div>
+    <footer class="dlg-foot">
+      <p id="posterNote" class="dlg-note">9:16 · 1080×1920 PNG</p>
+      <span id="posterStatus" class="dlg-status" role="status" aria-live="polite"></span>
+      <div class="dlg-actions">
+        <button id="posterCopyCaptionBtn" class="act" type="button">复制晒单摘要</button>
+        <button id="posterDownloadBtn" class="act act-pri" type="button">下载汇总海报 PNG</button>
+      </div>
+    </footer>
+  </dialog>
+
+  <!-- ============ 关于 ============ -->
+  <dialog id="aboutModal" class="dlg dlg-about" closedby="any" aria-labelledby="aboutTitle">
+    <header class="dlg-head">
+      <div class="dlg-head-text">
+        <p id="aboutKicker" class="dlg-kicker">ABOUT</p>
+        <h2 id="aboutTitle" class="dlg-title">关于</h2>
+      </div>
+      <form method="dialog" class="dlg-close-form">
+        <button id="aboutCloseBtn" class="icon-btn" value="close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </form>
+    </header>
+    <div class="dlg-body">
+      <section class="dlg-sec">
+        <h3 id="aboutReportH" class="dlg-sec-h"><span>关于这份报告</span><span id="aboutVersion">v0.1.0</span></h3>
+        <dl id="aboutMeta" class="about-meta"></dl>
+      </section>
+      <section class="dlg-sec">
+        <h3 id="aboutPrivacyH" class="dlg-sec-h"><span>隐私说明</span></h3>
+        <p id="aboutPrivacy" class="about-p">这份报告是在你自己电脑上算出来、画出来的，没有发给任何服务器。导出的图片和视频只存在本地，发不发、发给谁，由你决定。</p>
+      </section>
+      <section class="dlg-sec">
+        <h3 id="aboutCaliberH" class="dlg-sec-h"><span>统计说明</span></h3>
+        <dl id="aboutCaliber" class="about-defs"></dl>
+      </section>
+      <div class="about-credit">
+        <span>MIT · by <a id="aboutAuthorLink" class="about-credit-link" href="https://github.com/lonelymoon87" target="_blank" rel="noopener noreferrer">@lonelymoon87</a> · <a id="aboutRepoLink" class="about-credit-link" href="https://github.com/lonelymoon87/silicon-buddy-wrapped" target="_blank" rel="noopener noreferrer"><span id="aboutRepoText">在 GitHub 查看源码</span> <span aria-hidden="true">↗</span></a></span>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ============ SBTI 硅基人格图鉴 ============ -->
+  <dialog id="sbtiGuideModal" class="dlg dlg-sbti" closedby="any" aria-labelledby="sbtiGuideTitle">
+    <header class="dlg-head sbti-dlg-head">
+      <div class="sbti-dlg-head-l">
+        <span class="sbti-dlg-leds" aria-hidden="true"><i class="led-a"></i><i class="led-b"></i><i class="led-c"></i></span>
+        <div class="dlg-head-text">
+          <p id="sbtiGuideKicker" class="dlg-kicker">SBTI · FIELD GUIDE</p>
+          <h2 id="sbtiGuideTitle" class="dlg-title">SBTI 硅基人格图鉴</h2>
+        </div>
+      </div>
+      <nav id="sbtiGuideNav" class="sbti-dlg-jumps" aria-label="图鉴章节">
+        <button class="sbti-jump-chip active" type="button" data-sbti-jump="verdict" id="sbtiJumpVerdict">你的鉴定</button>
+        <button class="sbti-jump-chip" type="button" data-sbti-jump="core" id="sbtiJumpCore">16 型图鉴</button>
+        <button class="sbti-jump-chip" type="button" data-sbti-jump="eggs" id="sbtiJumpEggs" hidden>隐藏 0/4</button>
+      </nav>
+      <form method="dialog" class="dlg-close-form">
+        <button id="sbtiGuideCloseBtn" class="icon-btn" value="close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </form>
+    </header>
+    <div id="sbtiGuideBody" class="dlg-body sbti-dlg-body"></div>
+    <footer class="dlg-foot sbti-dlg-foot">
+      <p id="sbtiGuideFootNote" class="dlg-note">所有鉴定都在本地完成，不含任何项目名。</p>
+      <span id="sbtiGuideToast" class="dlg-status sbti-dlg-toast" role="status" aria-live="polite"></span>
+      <form method="dialog" class="dlg-actions">
+        <button id="sbtiGuideOkBtn" class="act act-pri" value="close">好耶，收下</button>
+      </form>
+    </footer>
+  </dialog>
+
+  <!-- ============ 视频预览与配乐工坊 ============ -->
+  <div id="videoModal" class="vm-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vmTitle">
+    <div class="vm-dialog" data-aspect="9x16">
+      <header class="vm-head">
+        <div class="vm-head-text">
+          <div id="vmKicker" class="vm-kicker">VIDEO STUDIO · 9:16</div>
+          <h3 id="vmTitle" class="vm-title">视频预览与配乐</h3>
+        </div>
+        <button id="vmCloseBtn" class="vm-close" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
+      <div class="vm-body">
+        <div id="vmStage" class="vm-stage">
+          <div class="vm-viewport">
+            <div id="vmLiveHost" class="vm-live-host"></div>
+            <video id="vmPlayer" class="vm-player hidden" controls playsinline preload="metadata"></video>
+            <div id="vmRecBadge" class="vm-rec-badge"><i></i><span id="vmRecText">GEN</span></div>
+          </div>
+          <div id="vmTransport" class="vm-transport">
+            <button id="vmPlayBtn" class="vm-play-btn" type="button" aria-label="播放 / 暂停">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none" /></svg>
+            </button>
+            <input id="vmScrub" class="vm-scrub" type="range" min="0" max="33" step="0.05" value="0" aria-label="预览进度" />
+            <span id="vmTime" class="vm-time">0.0s / 33.0s</span>
+          </div>
+          <div id="vmChapters" class="vm-chapters" role="group" aria-label="章节跳转"></div>
+        </div>
+        <aside class="vm-side">
+          <div class="vm-side-scroll">
+            <section class="vm-block" aria-labelledby="vmAspectLbl">
+              <div class="vm-block-head">
+                <span id="vmAspectLbl" class="vm-block-lbl">画面比例</span>
+                <span id="vmResBadge" class="vm-block-meta">1080×1920</span>
+              </div>
+              <div id="vmAspectControl" class="vm-seg" role="radiogroup" aria-labelledby="vmAspectLbl">
+                <button class="vm-seg-btn active" type="button" data-aspect="9x16" role="radio" aria-checked="true">
+                  <i class="aspect-glyph is-portrait" aria-hidden="true"></i><span id="vmAspectPortraitLbl">竖屏 9:16</span>
+                </button>
+                <button class="vm-seg-btn" type="button" data-aspect="16x9" role="radio" aria-checked="false">
+                  <i class="aspect-glyph is-landscape" aria-hidden="true"></i><span id="vmAspectLandscapeLbl">横屏 16:9</span>
+                </button>
+              </div>
+            </section>
+
+            <section id="vmMusicSection" class="vm-block vm-music-block" aria-labelledby="videoSoundText">
+              <div class="vm-block-head">
+                <label class="vm-sound-row">
+                  <span id="videoSoundText" class="vm-block-lbl">配乐</span>
+                  <input id="videoSoundToggle" class="switch" type="checkbox" role="switch" checked />
+                </label>
+                <div class="vm-music-tools">
+                  <button id="videoMusicPreviewBtn" class="vm-tool-btn" type="button" title="试听 5 秒纯音乐" aria-label="试听纯音乐">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none" /></svg>
+                    <span id="vmAuditionText">试听</span>
+                  </button>
+                  <button id="videoMusicImportBtn" class="vm-tool-btn" type="button" title="导入本地音乐 (MP3/WAV/M4A)" aria-label="导入本地音乐">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    <span id="vmImportText">本地音乐</span>
+                  </button>
+                  <input id="videoMusicFileInput" type="file" accept="audio/*" hidden />
+                </div>
+              </div>
+              <select id="videoMusicSelect" class="vm-sr-only" aria-label="配乐风格" tabindex="-1"></select>
+              <div id="videoMusicCustomBar" class="vid-music-custom vm-custom-bar hidden">
+                <span id="videoMusicCustomName" class="vid-music-custom-name"></span>
+                <button id="videoMusicClearBtn" class="vid-music-clear" type="button" aria-label="清除自定义音频">×</button>
+              </div>
+              <div id="vmMusicList" class="vm-music-list" role="radiogroup" aria-label="选择配乐"></div>
+              <p id="vmMusicCredit" class="vm-music-credit">内置 8 首 CC-BY 配乐：Josh Woodward · Jason Shaw (Audionautix) · Kevin MacLeod（CC-BY 4.0 / 3.0）</p>
+            </section>
+
+            <div class="vm-export-info">
+              <div class="vm-progress" aria-hidden="true"><i id="vmProgressBar"></i></div>
+              <div id="vmStatus" class="vm-status" aria-live="polite">实时预览就绪，切曲即听即看</div>
+              <dl id="vmMeta" class="vm-meta hidden"></dl>
+              <p id="vmTip" class="vm-tip">切歌或切换比例都会立即实时预览，满意后再导出 MP4。</p>
+            </div>
+          </div>
+
+          <div class="vm-actions">
+            <button id="vmDownloadBtn" class="btn btn-primary vm-download" type="button">
+              <span id="vmDownloadText" class="btn-title">导出 MP4 视频</span>
+              <span id="vmDownloadDesc" class="btn-desc">本地录制 · 30fps · 零上传</span>
+            </button>
+            <div class="vm-actions-sub">
+              <button id="vmCopyDescBtn" class="btn btn-secondary" type="button">复制视频简介（含章节时间）</button>
+              <button id="vmRerecordBtn" class="btn btn-secondary hidden" type="button">返回实时预览</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,599 @@
+import { SUMMARY_SCHEMA_VERSION } from "./schema.mjs";
+import { PRICING_SNAPSHOT_DATE } from "./pricing.mjs";
+import { buildDefaultNarrative } from "./aggregate.mjs";
+import { buildNarrativeBank, computeNarrativeInsights } from "./narrative-engine.mjs";
+import { computeSbti } from "./sbti.mjs";
+import { buildCheckupPreview } from "./checkup-preview.mjs";
+
+/**
+ * Rich, realistic synthetic demo payload for `--demo` mode (clearly marked `isDemo: true`).
+ * Used for previewing UI aesthetics, recording Xiaohongshu demos, and testing export pipelines
+ * without touching any real user logs.
+ */
+export function buildDemoBundle() {
+  const demoYear = String(new Date().getFullYear());
+  const summary = {
+    schemaVersion: SUMMARY_SCHEMA_VERSION,
+    year: demoYear,
+    period: {
+      mode: "year",
+      displayKey: demoYear,
+      fromDate: `${demoYear}-01-01`,
+      toDate: `${demoYear}-12-31`,
+      days: null,
+      labelZh: `${demoYear} 年度`,
+      labelEn: `${demoYear} WRAPPED`,
+      fileSlug: demoYear,
+    },
+    generatedAt: new Date().toISOString(),
+    isDemo: true,
+    pricingSnapshotDate: PRICING_SNAPSHOT_DATE,
+    coverage: {
+      firstDate: `${demoYear}-01-08`,
+      lastDate: `${demoYear}-11-19`,
+      activeDays: 214,
+      spanDays: 316,
+      detectedHarnesses: ["claude", "codex", "workbuddy", "cursor", "hermes"],
+      activeHarnesses: ["claude", "codex", "workbuddy", "cursor", "hermes"],
+      tokenCoveredHarnesses: ["Claude Code", "Codex", "Hermes Agent"],
+      warnings: [
+        `当前为演示数据模式（--demo），展示虚拟重度多 Agent 玩家的 ${demoYear} 年度模拟账单。`,
+      ],
+    },
+    totals: {
+      sessions: 684,
+      userTurns: 4820,
+      assistantTurns: 6910,
+      totalTurns: 11730,
+      estimatedActiveHours: 418.5,
+      toolCalls: 18420,
+      maxConsecutiveTools: 47,
+      uniqueProjects: 29,
+    },
+    tokens: {
+      billableNewTokens: 96_400_000,
+      inputTokens: 31_200_000,
+      cacheWriteTokens: 43_800_000,
+      cacheReadTokens: 1_240_000_000,
+      outputTokens: 21_400_000,
+      reasoningTokens: 8_900_000,
+      apiEquivalentUSD: 2846.5,
+      apiEquivalentCNY: 20637,
+      threeBodyBooks: 148.3,
+      lotrTrilogies: 155.5,
+    },
+    harnesses: [
+      {
+        id: "claude",
+        name: "Claude Code",
+        shortName: "Claude",
+        color: "#D97757",
+        tier: "T1",
+        sessions: 268,
+        userTurns: 2120,
+        assistantTurns: 3280,
+        activeDays: 162,
+        toolCalls: 9410,
+        sharePct: 43,
+        hasTokenData: true,
+        billableNewTokens: 54_200_000,
+        cacheReadTokens: 810_000_000,
+        apiEquivalentUSD: 1940.2,
+      },
+      {
+        id: "codex",
+        name: "Codex",
+        shortName: "Codex",
+        color: "#5E7CFF",
+        tier: "T1",
+        sessions: 196,
+        userTurns: 1380,
+        assistantTurns: 1840,
+        activeDays: 128,
+        toolCalls: 5320,
+        sharePct: 29,
+        hasTokenData: true,
+        billableNewTokens: 33_800_000,
+        cacheReadTokens: 360_000_000,
+        apiEquivalentUSD: 742.8,
+      },
+      {
+        id: "workbuddy",
+        name: "WorkBuddy",
+        shortName: "WorkBuddy",
+        color: "#06C896",
+        tier: "T2",
+        sessions: 94,
+        userTurns: 540,
+        assistantTurns: 720,
+        activeDays: 68,
+        toolCalls: 1490,
+        sharePct: 12,
+        hasTokenData: false,
+        billableNewTokens: 0,
+        cacheReadTokens: 0,
+        apiEquivalentUSD: 0,
+      },
+      {
+        id: "cursor",
+        name: "Cursor",
+        shortName: "Cursor",
+        color: "#F59E0B",
+        tier: "T2",
+        sessions: 82,
+        userTurns: 490,
+        assistantTurns: 680,
+        activeDays: 74,
+        toolCalls: 1280,
+        sharePct: 10,
+        hasTokenData: false,
+        billableNewTokens: 0,
+        cacheReadTokens: 0,
+        apiEquivalentUSD: 0,
+      },
+      {
+        id: "hermes",
+        name: "Hermes Agent",
+        shortName: "Hermes",
+        color: "#8B5CF6",
+        tier: "T1",
+        sessions: 44,
+        userTurns: 290,
+        assistantTurns: 390,
+        activeDays: 39,
+        toolCalls: 920,
+        sharePct: 6,
+        hasTokenData: true,
+        billableNewTokens: 8_400_000,
+        cacheReadTokens: 70_000_000,
+        apiEquivalentUSD: 163.5,
+      },
+    ],
+    models: [
+      { model: "claude-opus-5-5", provider: "claude", sharePct: 36, billableNewTokens: 34_600_000, cacheReadTokens: 540_000_000, apiEquivalentUSD: 1412.4, turns: 1680 },
+      { model: "gpt-5.4", provider: "openai", sharePct: 35, billableNewTokens: 33_800_000, cacheReadTokens: 360_000_000, apiEquivalentUSD: 742.8, turns: 1840 },
+      { model: "claude-sonnet-5", provider: "claude", sharePct: 20, billableNewTokens: 19_600_000, cacheReadTokens: 270_000_000, apiEquivalentUSD: 527.8, turns: 1600 },
+      { model: "gemini-4-pro", provider: "gemini", sharePct: 6, billableNewTokens: 5_800_000, cacheReadTokens: 52_000_000, apiEquivalentUSD: 121.0, turns: 280 },
+      { model: "kimi-k2.6", provider: "kimi", sharePct: 2, billableNewTokens: 1_800_000, cacheReadTokens: 14_000_000, apiEquivalentUSD: 28.5, turns: 74 },
+      { model: "deepseek-r1", provider: "deepseek", sharePct: 1, billableNewTokens: 800_000, cacheReadTokens: 4_000_000, apiEquivalentUSD: 14.0, turns: 36 },
+    ],
+    rhythm: {
+      hourCounts: [
+        198, 162, 94, 48, 19, 6, 8, 24, 96, 285, 412, 376, 214, 248, 396, 428, 382, 294, 188, 174, 246, 312, 368, 242,
+      ],
+      peakHour: 15,
+      lateNightDays: 41,
+      lateNightEvents: 521,
+      latestNight: {
+        date: `${demoYear}-10-24`,
+        time: "03:47",
+        harness: "claude",
+        harnessName: "Claude Code",
+        turnsInSession: 28,
+        projectAlias: "Project #A",
+      },
+      longestStreakDays: 23,
+      longestStreakStart: `${demoYear}-08-29`,
+      longestStreakEnd: `${demoYear}-09-20`,
+      busiestDay: { date: `${demoYear}-09-18`, userTurns: 118, sessions: 9 },
+      peakTokenDay: { date: `${demoYear}-09-14`, billableNewTokens: 11_800_000, shareOfPeriodPct: 12 },
+      monthlyActivity: [
+        { month: 1, activeDays: 14, userTurns: 260, billableNewTokens: 4_800_000 },
+        { month: 2, activeDays: 12, userTurns: 210, billableNewTokens: 3_900_000 },
+        { month: 3, activeDays: 19, userTurns: 380, billableNewTokens: 7_200_000 },
+        { month: 4, activeDays: 21, userTurns: 440, billableNewTokens: 8_600_000 },
+        { month: 5, activeDays: 18, userTurns: 390, billableNewTokens: 7_900_000 },
+        { month: 6, activeDays: 22, userTurns: 510, billableNewTokens: 10_400_000 },
+        { month: 7, activeDays: 20, userTurns: 470, billableNewTokens: 9_800_000 },
+        { month: 8, activeDays: 24, userTurns: 590, billableNewTokens: 12_100_000 },
+        { month: 9, activeDays: 23, userTurns: 620, billableNewTokens: 13_400_000 },
+        { month: 10, activeDays: 25, userTurns: 580, billableNewTokens: 11_600_000 },
+        { month: 11, activeDays: 16, userTurns: 370, billableNewTokens: 6_700_000 },
+        { month: 12, activeDays: 0, userTurns: 0, billableNewTokens: 0 },
+      ],
+    },
+    foreman: {
+      totalToolCalls: 18420,
+      maxConsecutiveTools: 47,
+      maxConsecutiveHarness: "Claude Code",
+      topTools: [
+        { name: "Bash / Shell", count: 6420 },
+        { name: "Read File", count: 4890 },
+        { name: "Edit / Patch", count: 3910 },
+        { name: "Grep / Search", count: 1840 },
+        { name: "Web Search", count: 780 },
+      ],
+      externalToolCalls: 428,
+      externalTools: [
+        { name: "chrome-devtools", count: 164, kind: "mcp" },
+        { name: "figma", count: 118, kind: "mcp" },
+        { name: "context7", count: 89, kind: "mcp" },
+        { name: "github", count: 57, kind: "mcp" },
+      ],
+    },
+    skills: {
+      installedCount: 68,
+      usedCount: 15,
+      totalInvocations: 86,
+      topSkills: [
+        { name: "humanizer", count: 24, harnesses: ["Hermes", "Claude"] },
+        { name: "frontend-design", count: 19, harnesses: ["Claude", "Codex"] },
+        { name: "skills-cli", count: 14, harnesses: ["Hermes"] },
+        { name: "built-in-browser", count: 11, harnesses: ["Claude"] },
+        { name: "native_swarm", count: 9, harnesses: ["Antigravity"] },
+        { name: "office-hours", count: 5, harnesses: ["Claude"] },
+      ],
+    },
+    mood: {
+      politeCount: 340,
+      frustratedCount: 308,
+      politenessRatio: 52,
+      avgPromptChars: 68,
+      topTopics: [
+        { id: "ai-agent", label: "AI Agent 与模型折腾", count: 482 },
+        { id: "frontend", label: "前端与视觉打磨", count: 319 },
+        { id: "debug", label: "深夜排错与救火", count: 274 },
+        { id: "backend", label: "后端与架构设计", count: 218 },
+      ],
+    },
+    projects: {
+      totalProjects: 29,
+      oneShotSessions: 167,
+      topProjects: [
+        { alias: "Project #A", hash: "demo-a", sessions: 86, userTurns: 912, activeDays: 64, primaryHarness: "Claude" },
+        { alias: "Project #B", hash: "demo-b", sessions: 62, userTurns: 648, activeDays: 47, primaryHarness: "Codex" },
+        { alias: "Project #C", hash: "demo-c", sessions: 41, userTurns: 410, activeDays: 33, primaryHarness: "WorkBuddy" },
+        { alias: "Project #D", hash: "demo-d", sessions: 29, userTurns: 274, activeDays: 21, primaryHarness: "Cursor" },
+      ],
+    },
+    holidays: {
+      hits: [
+        { id: "national", name: "国庆", date: `${demoYear}-10-04`, turns: 146 },
+        { id: "double11", name: "双十一", date: `${demoYear}-11-11`, turns: 82 },
+        { id: "labor", name: "五一", date: `${demoYear}-05-02`, turns: 54 },
+      ],
+      globalHits: [
+        { id: "halloween", name: "Halloween", date: `${demoYear}-10-31`, turns: 94 },
+        { id: "singlesday", name: "11/11", date: `${demoYear}-11-11`, turns: 82 },
+        { id: "july4", name: "July 4th", date: `${demoYear}-07-04`, turns: 48 },
+      ],
+      weekendDays: 58,
+      weekendRatioPct: 27,
+    },
+    seasons: [
+      { id: "spring", label: "春 · 启程", months: "1–3月", activeDays: 45, userTurns: 850, topHarnessId: "cursor", topHarness: "Cursor", peakDate: `${demoYear}-03-19` },
+      { id: "summer", label: "夏 · 升温", months: "4–6月", activeDays: 61, userTurns: 1340, topHarnessId: "claude", topHarness: "Claude", peakDate: `${demoYear}-06-14` },
+      { id: "autumn", label: "秋 · 狂飙", months: "7–9月", activeDays: 67, userTurns: 1680, topHarnessId: "claude", topHarness: "Claude", peakDate: `${demoYear}-09-18` },
+      { id: "winter", label: "冬 · 收官", months: "10–12月", activeDays: 41, userTurns: 950, topHarnessId: "codex", topHarness: "Codex", peakDate: `${demoYear}-10-24` },
+    ],
+    quirks: {
+      continueCount: 149,
+      bugPanicCount: 186,
+      pleaseHelpCount: 312,
+      emDashCount: 1640,
+    },
+    notableDays: {
+      zh: [
+        { id: "busiest", tag: "火力最猛", date: `${demoYear}-09-18`, metric: "118 轮", detail: "单日开启 9 场对话，全年对话轮次最高的一天" },
+        { id: "streak", tag: "最长连续作战", date: "08.29 – 09.20", metric: "连续 23 天", detail: "8 月 29 日到 9 月 20 日，整整 23 天一天没断" },
+        { id: "peak_tokens", tag: "算力巅峰", date: `${demoYear}-09-14`, metric: "11.8M", detail: "单日消耗词元最多，占当期 12%" },
+        { id: "weekend_zh", tag: "周末时光", date: "占 27%", metric: "58 天", detail: "58 个周末日也有会话记录" },
+      ],
+      en: [
+        { id: "busiest", tag: "Peak Day", date: `${demoYear}-09-18`, metric: "118 turns", detail: "9 sessions in one day, highest turn count of the year" },
+        { id: "streak", tag: "Longest Streak", date: "08.29 – 09.20", metric: "23d streak", detail: "23 straight active days from Aug 29 to Sep 20" },
+        { id: "peak_tokens", tag: "Peak Burn", date: `${demoYear}-09-14`, metric: "11.8M tok", detail: "Highest single-day token volume (12% of total)" },
+        { id: "weekend_en", tag: "Weekend Days", date: "27% share", metric: "58 days", detail: "58 weekend days with active sessions" },
+      ],
+    },
+  };
+
+  summary.eval = {
+    sample: {
+      sessions: 684,
+      userTurns: 4820,
+      analyzedTurns: 4820,
+      transcriptSessions: 684,
+      activeHarnesses: 5,
+      totalAdapters: 28,
+    },
+    metrics: {
+      reworkRatePct: 6.4,
+      frustratedTurns: 308,
+      estimatedReworkUSD: 182,
+      p90Chain: 16,
+      maxChain: 47,
+      toolsPerTurn: 3.8,
+      oneShotDropPct: 24.4,
+      shortSessions: 167,
+      abandonedSessions: 167,
+      deepSessionPct: 38.6,
+      deepSessions: 264,
+      continueRatePct: 3.1,
+      continueCount: 149,
+      nightTurns: 412,
+      dayTurns: 4408,
+      nightDriftRatio: 1.38,
+    },
+    items: [
+      {
+        id: "rework",
+        status: "yellow",
+        labelZh: "返工摩擦率",
+        labelEn: "Rework Friction",
+        valueZh: "6.4% (~$182)",
+        valueEn: "6.4% (~$182)",
+        refZh: "参考 ≤ 5%",
+        refEn: "Ref ≤ 5%",
+        diagZh: "返工略高于参考线，多集中在跨文件大改与未先对齐方案时",
+        diagEn: "Slightly above target, mostly during multi-file edits without a plan",
+        fixZh: "改法：复杂改动前先让 Agent 列 3 步计划再动手",
+        fixEn: "Fix: Ask for a 3-step plan before large edits",
+      },
+      {
+        id: "autonomy",
+        status: "green",
+        labelZh: "自主闭环深度",
+        labelEn: "Autonomy Depth",
+        valueZh: "P90 16 步 · 3.8x",
+        valueEn: "P90 16 steps · 3.8x",
+        refZh: "参考 P90 ≥ 10 步",
+        refEn: "Ref P90 ≥ 10 steps",
+        diagZh: "P90 连跑达 16 步，托管闭环成熟",
+        diagEn: "P90 chain hits 16 steps, strong delegation",
+        fixZh: "改法：把测试/校验命令写进 AGENTS.md 让它自闭环",
+        fixEn: "Fix: Put verify commands in AGENTS.md for self-check",
+      },
+      {
+        id: "dropOff",
+        status: "green",
+        labelZh: "短会话占比",
+        labelEn: "Short-Session Share",
+        valueZh: "24.4% (深水 38.6%)",
+        valueEn: "24.4% (Deep 38.6%)",
+        refZh: "参考 ≤ 35%",
+        refEn: "Ref ≤ 35%",
+        diagZh: "多数会话进入多轮协作，轻问速答占比低",
+        diagEn: "Most sessions enter multi-turn collaboration",
+        fixZh: "改法：查概念和改代码分开开窗，便于区分速查与实现任务",
+        fixEn: "Fix: Separate quick Q&A from implementation threads",
+      },
+      {
+        id: "stall",
+        status: "green",
+        labelZh: "早停催促率",
+        labelEn: "Stall Nudge",
+        valueZh: "3.1% (149 次)",
+        valueEn: "3.1% (149x)",
+        refZh: "参考 ≤ 4%",
+        refEn: "Ref ≤ 4%",
+        diagZh: "很少中途停下等你敲「继续」",
+        diagEn: "Rarely stalls mid-task waiting for nudges",
+        fixZh: "改法：在提示词末尾写死完成条件（如直到单测全绿）",
+        fixEn: "Fix: State an explicit done condition upfront",
+      },
+      {
+        id: "nightDrift",
+        status: "yellow",
+        labelZh: "深夜纠偏词漂移",
+        labelEn: "Night Correction Drift",
+        valueZh: "1.38x (8.6% vs 6.2%)",
+        valueEn: "1.38x (8.6% vs 6.2%)",
+        refZh: "参考 ≤ 1.15x",
+        refEn: "Ref ≤ 1.15x",
+        diagZh: "凌晨纠偏词命中率高于日间（夜 n=412 / 日 n=4408），可复盘深夜长改动",
+        diagEn: "Higher correction-phrase rate after midnight (n=412 vs 4408)",
+        fixZh: "改法：零点后只做小范围改动，重构留到白天",
+        fixEn: "Fix: Keep post-midnight work to small isolated tasks",
+      },
+    ],
+    harnessMatrix: [
+      { id: "claude", name: "Claude Code", shortName: "Claude", sessions: 268, toolsPerTurn: 4.4, p90Chain: 18, avgTurns: 7.9, reworkPct: 5.8, roleZh: "长程托管", roleEn: "Long-Run" },
+      { id: "codex", name: "Codex", shortName: "Codex", sessions: 196, toolsPerTurn: 3.9, p90Chain: 14, avgTurns: 7.0, reworkPct: 7.2, roleZh: "长程托管", roleEn: "Long-Run" },
+      { id: "workbuddy", name: "WorkBuddy", shortName: "WorkBuddy", sessions: 94, toolsPerTurn: 2.8, p90Chain: 8, avgTurns: 5.7, reworkPct: 6.4, roleZh: "深度协作", roleEn: "Deep Pair" },
+      { id: "cursor", name: "Cursor", shortName: "Cursor", sessions: 82, toolsPerTurn: 2.6, p90Chain: 5, avgTurns: 6.0, reworkPct: 5.9, roleZh: "深度协作", roleEn: "Deep Pair" },
+      { id: "hermes", name: "Hermes Agent", shortName: "Hermes", sessions: 44, toolsPerTurn: 3.2, p90Chain: 11, avgTurns: 6.6, reworkPct: 6.1, roleZh: "长程托管", roleEn: "Long-Run" },
+    ],
+  };
+
+  summary.sbti = computeSbti(summary);
+  summary.insights = computeNarrativeInsights(summary);
+  summary.narrativeBank = buildNarrativeBank(summary, summary.insights);
+  const baseNarr = buildDefaultNarrative(summary);
+
+  const zhDeadpan = {
+    ...baseNarr.i18n.zh.deadpan,
+    personaTitle: "午后与深夜两班倒之人",
+    personaSubtitle: "你下午 3 点打响第一枪，晚上 10 点又回来返场",
+    yearKeyword: "连轴",
+    roastSummary:
+      "你装了 68 个技能，今年真正叫出来干活的只有 15 个。好些窗口都是问完一句就关，唯独 Project #A 让你坐下来磨了 912 轮。",
+    letter:
+      "今年我这边一共接了你 268 个会话，整整碰面 162 天。最让我省心那次，你一句话甩完就放手让我自己连跑 47 步，全程连个标点都没插。可到了 10 月 24 日凌晨 3 点 47 分，你还在 Project #A 里和我拉扯 28 轮，而你零点后的返工率可是白天的 1.38 倍。明年要动大手术，拜托赶在晚饭前开窗。",
+  };
+
+  const zhFieldnotes = {
+    ...baseNarr.i18n.zh.fieldnotes,
+    personaTitle: "把主线一点点磨透之人",
+    personaSubtitle: "你从 8 月底到 9 月中，连着 23 天一天没断",
+    yearKeyword: "常驻",
+    roastSummary:
+      "今年你有 214 天在和 5 款本地工具一起写东西，最稳的一段是从 8 月 29 日到 9 月 20 日，连着 23 天每天都在把 Project #A 往前推。",
+    letter:
+      "这一年我和你一起走过 162 天，攒下 268 场对话。我记得最清楚的有两回，一次是你放心把一整段改动交给我连跑 47 步，另一次是 10 月 24 日凌晨 3 点 47 分，你陪着 Project #A 一口气推完 28 轮才停手。很多大方案都不是一天冒出来的，都是你在屏幕前这样一点点磨成形的。明年再遇到硬骨头，窗口一直为你留着。",
+  };
+
+  const zhTelemetry = {
+    ...baseNarr.i18n.zh.telemetry,
+    personaTitle: "214 日五端在岗之人",
+    personaSubtitle: "你跨 5 款工具跑完 684 场会话，最长连续作战 23 天",
+    yearKeyword: "实录",
+    roastSummary:
+      "全年活跃 214 天，共 684 场会话、4,820 轮提问，消耗词元 96.4M（按 API 公开价折算 $2,846.5）。单次最长调用工具 47 步，主峰落在 15:00 与 22:00。",
+    letter:
+      `Claude Code 年度陈述：今年我与你共度 162 个活跃日，承接 268 场会话与 9,410 次工具调用，占全端综合份额 43%。单次最长自主执行 47 步，最晚一次停在 ${demoYear} 年 10 月 24 日凌晨 3 点 47 分，于 Project #A 推进 28 轮。全年日志均已核验归档，新一年随时就位。`,
+  };
+
+  const enDeadpan = {
+    ...baseNarr.i18n.en.deadpan,
+    personaTitle: "Two Shifts, One Desk",
+    personaSubtitle: "You peak at 3 PM, take dinner, and clock right back in at 10 PM",
+    yearKeyword: "SHIFT",
+    roastSummary:
+      "You installed 68 local skills and used 15 of them. Most chats ended after a single line, while Project #A took 912 turns.",
+    letter:
+      "I handled 268 of your sessions across 162 days this year, including one 47-step run you left completely untouched. Still, at 3:47 AM on Oct 24 you were going 28 rounds with me inside Project #A, where your post-midnight rework rate ran 1.38x daytime. Next year, please schedule the major surgery before dinner and spare us both the morning cleanup.",
+  };
+
+  const enFieldnotes = {
+    ...baseNarr.i18n.en.fieldnotes,
+    personaTitle: "23 Straight Days on One Thread",
+    personaSubtitle: "You showed up 214 days across 5 local agents",
+    yearKeyword: "STEADY",
+    roastSummary:
+      "You showed up on 214 days this year, peaking with a 23-day unbroken run from Aug 29 to Sep 20. Most of that focus stayed in Project #A.",
+    letter:
+      "You and I worked through 268 sessions over 162 days together. Two moments stayed in the logs: the 47-step chain you trusted me to finish hands-off, and Oct 24 at 3:47 AM when you pushed 28 straight turns into Project #A before calling it a night. Good software rarely arrives all at once, and watching you shape it line by line was worth every hour. Whenever the next tough one lands, my window is open.",
+  };
+
+  const enTelemetry = {
+    ...baseNarr.i18n.en.telemetry,
+    personaTitle: "214 Active Days, 5 Local Agents",
+    personaSubtitle: "You logged 684 sessions, 96.4M tokens, and a 23-day streak",
+    yearKeyword: "LOGGED",
+    roastSummary:
+      "214 active days, 684 sessions, 4,820 prompts, 96.4M new tokens ($2,846.5 at public API rates). Peak hours: 15:00 and 22:00. Max chain: 47 steps.",
+    letter:
+      "Claude Code annual statement: I handled 268 of your sessions and 9,410 tool calls across 162 active days, accounting for 43% of overall harness share. Peak uninterrupted execution reached 47 steps, and the latest session closed at 03:47 on Oct 24 inside Project #A after 28 turns. All records are verified and archived; standing by for the next cycle.",
+  };
+
+  const zhTones = { fieldnotes: zhFieldnotes, telemetry: zhTelemetry, deadpan: zhDeadpan };
+  const enTones = { fieldnotes: enFieldnotes, telemetry: enTelemetry, deadpan: enDeadpan };
+
+  const narrative = {
+    source: "demo-agent-crafted",
+    authorModel: "演示示例 / Demo",
+    defaultLang: "zh",
+    defaultTone: "fieldnotes",
+    ...zhFieldnotes,
+    tones: zhTones,
+    i18n: { zh: zhTones, en: enTones },
+  };
+
+  summary.defaultNarrative = narrative;
+  const localLabels = {
+    "Project #A": "agent-eval-bench",
+    "Project #B": "silicon-wrapped",
+    "Project #C": "prompt-router",
+    "Project #D": "cli-sandbox",
+  };
+
+  // Synthetic Cloud PA (Beta) overlay view for live toggle preview in --demo mode
+  const paSummary = structuredClone(summary);
+  delete paSummary.defaultNarrative;
+  paSummary.coverage.detectedHarnesses = [...summary.coverage.detectedHarnesses, "muse", "grokbot"];
+  paSummary.coverage.activeHarnesses = [...summary.coverage.activeHarnesses, "muse", "grokbot"];
+  paSummary.coverage.paHarnesses = ["muse", "grokbot"];
+  paSummary.coverage.activeDays = summary.coverage.activeDays + 14;
+  paSummary.totals.sessions = summary.totals.sessions + 72;
+  paSummary.totals.userTurns = summary.totals.userTurns + 510;
+  paSummary.totals.assistantTurns = summary.totals.assistantTurns + 640;
+  paSummary.totals.totalTurns = paSummary.totals.userTurns + paSummary.totals.assistantTurns;
+  paSummary.totals.estimatedActiveHours = +(summary.totals.estimatedActiveHours + 28.5).toFixed(1);
+  paSummary.totals.toolCalls = summary.totals.toolCalls + 420;
+  paSummary.totals.uniqueProjects = summary.totals.uniqueProjects + 2;
+  paSummary.harnesses = [
+    ...summary.harnesses.map((h) => ({ ...h })),
+    {
+      id: "muse",
+      name: "Meta Muse",
+      shortName: "Meta Muse",
+      color: "#0082FB",
+      tier: "T2",
+      sessions: 46,
+      userTurns: 340,
+      assistantTurns: 420,
+      activeDays: 38,
+      toolCalls: 290,
+      sharePct: 6,
+      hasTurnData: true,
+      hasTokenData: false,
+      billableNewTokens: 0,
+      cacheReadTokens: 0,
+      apiEquivalentUSD: 0,
+    },
+    {
+      id: "grokbot",
+      name: "Grok Bot",
+      shortName: "Grok Bot",
+      color: "#111827",
+      tier: "T2",
+      sessions: 26,
+      userTurns: 170,
+      assistantTurns: 220,
+      activeDays: 24,
+      toolCalls: 130,
+      sharePct: 3,
+      hasTurnData: true,
+      hasTokenData: false,
+      billableNewTokens: 0,
+      cacheReadTokens: 0,
+      apiEquivalentUSD: 0,
+    },
+  ].sort((a, b) => b.userTurns + b.sessions - (a.userTurns + a.sessions));
+  // Re-normalize demo PA harness shares to 100
+  const paActTotal = paSummary.harnesses.reduce((s, h) => s + Math.max(1, h.userTurns + h.sessions), 0) || 1;
+  for (const h of paSummary.harnesses) {
+    h.sharePct = Math.max(1, Math.round(((h.userTurns + h.sessions) / paActTotal) * 100));
+  }
+  const paPctDiff = 100 - paSummary.harnesses.reduce((s, h) => s + h.sharePct, 0);
+  paSummary.harnesses[0].sharePct = Math.max(1, paSummary.harnesses[0].sharePct + paPctDiff);
+  paSummary.projects.totalProjects = summary.projects.totalProjects + 2;
+  paSummary.projects.topProjects = [
+    ...summary.projects.topProjects.slice(0, 4).map((p) => ({ ...p })),
+    {
+      alias: "Muse Project",
+      hash: "pa:muse",
+      sessions: 46,
+      userTurns: 340,
+      activeDays: 38,
+      primaryHarness: "Meta Muse",
+    },
+    {
+      alias: "Grok Bot",
+      hash: "pa:grokbot",
+      sessions: 26,
+      userTurns: 170,
+      activeDays: 24,
+      primaryHarness: "Grok Bot",
+    },
+  ].sort((a, b) => b.userTurns - a.userTurns).slice(0, 10);
+  paSummary.eval.sample.sessions = paSummary.totals.sessions;
+  paSummary.eval.sample.userTurns = paSummary.totals.userTurns;
+  paSummary.eval.sample.analyzedTurns = paSummary.totals.userTurns;
+  paSummary.eval.sample.transcriptSessions = paSummary.totals.sessions;
+  paSummary.eval.sample.activeHarnesses = paSummary.harnesses.length;
+  paSummary.eval.sample.totalAdapters = summary.eval.sample.totalAdapters;
+  paSummary.eval.metrics.toolsPerTurn = +(paSummary.totals.toolCalls / paSummary.totals.userTurns).toFixed(1);
+  const paAutonomy = paSummary.eval.items.find((it) => it.id === "autonomy");
+  if (paAutonomy) {
+    paAutonomy.valueZh = `P90 ${paSummary.eval.metrics.p90Chain} 步 · ${paSummary.eval.metrics.toolsPerTurn}x`;
+    paAutonomy.valueEn = `P90 ${paSummary.eval.metrics.p90Chain} steps · ${paSummary.eval.metrics.toolsPerTurn}x`;
+  }
+  paSummary.eval.harnessMatrix = [
+    ...summary.eval.harnessMatrix,
+    { id: "muse", name: "Meta Muse", shortName: "Meta Muse", sessions: 46, toolsPerTurn: 0.9, p90Chain: 4, avgTurns: 7.4, reworkPct: 1.8, roleZh: "云端 PA", roleEn: "Cloud PA" },
+    { id: "grokbot", name: "Grok Bot", shortName: "Grok Bot", sessions: 26, toolsPerTurn: 0.8, p90Chain: 3, avgTurns: 6.5, reworkPct: 2.1, roleZh: "云端 PA", roleEn: "Cloud PA" },
+  ];
+  paSummary.insights = computeNarrativeInsights(paSummary);
+  paSummary.narrativeBank = buildNarrativeBank(paSummary, paSummary.insights);
+  paSummary.defaultNarrative = buildDefaultNarrative(paSummary);
+  const paLocalLabels = {
+    ...localLabels,
+    "Muse Project": "Muse Project",
+    "Grok Bot": "Grok Bot",
+  };
+
+  const checkup = buildCheckupPreview({ summary, skipDiskProbe: true });
+  return { summary, narrative, localLabels, paSummary, paLocalLabels, checkup };
+}

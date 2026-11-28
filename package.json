@@ -1,0 +1,76 @@
+{
+  "name": "silicon-buddy-wrapped",
+  "version": "0.1.0",
+  "description": "硅基搭子总结 — 面向 28 款本机 Local-first Agent Harness 的跨平台总结 Skill：5 套主题、16+4 SBTI、8 首 CC-BY 配乐动态视频与 Agent 体检（Beta）",
+  "author": "lonelymoon87",
+  "homepage": "https://github.com/lonelymoon87/silicon-buddy-wrapped",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lonelymoon87/silicon-buddy-wrapped.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lonelymoon87/silicon-buddy-wrapped/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "silicon-buddy-wrapped": "./bin/cli.mjs"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./bin/cli.mjs": "./bin/cli.mjs",
+    "./SKILL.md": "./SKILL.md",
+    "./adapters": "./src/adapters/index.mjs",
+    "./adapters/utils": "./src/adapters/utils.mjs",
+    "./aggregate": "./src/aggregate.mjs",
+    "./bundle-html": "./src/bundle-html.mjs",
+    "./checkup": "./src/checkup-preview.mjs",
+    "./demo": "./src/demo.mjs",
+    "./narrative-engine": "./src/narrative-engine.mjs",
+    "./packet": "./src/packet.mjs",
+    "./sbti": "./src/sbti.mjs",
+    "./server": "./src/server.mjs"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "SKILL.md",
+    "assets/",
+    "bin/",
+    "src/"
+  ],
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "scripts": {
+    "start": "node bin/cli.mjs --demo",
+    "demo": "node bin/cli.mjs --demo",
+    "dry-run": "node bin/cli.mjs --dry-run",
+    "scan": "node bin/cli.mjs --scan-only",
+    "build:skill": "node scripts/build-skill.mjs",
+    "sync:manifests": "node scripts/sync-manifests.mjs",
+    "check:plugins": "node scripts/sync-manifests.mjs --check",
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "ai-agent",
+    "wrapped",
+    "sbti",
+    "agent-checkup",
+    "claude-code",
+    "codex",
+    "dsh",
+    "deepseek-harness",
+    "workbuddy",
+    "cursor",
+    "hermes",
+    "openclaw",
+    "opencode",
+    "antigravity",
+    "skill",
+    "agent-plugin"
+  ],
+  "license": "MIT"
+}

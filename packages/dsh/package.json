@@ -1,0 +1,73 @@
+{
+  "name": "dsh-plugin-silicon-buddy-wrapped",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness (DSH) bundle plugin for Silicon Buddy Wrapped — registers the local wrapped skill (5 art themes, 8 CC-BY tracks, 16+4 SBTI, Agent Checkup Beta) and mounts an isolated Silicon Buddy panel inside DSH Web and Desktop.",
+  "author": "lonelymoon87",
+  "homepage": "https://github.com/lonelymoon87/silicon-buddy-wrapped",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lonelymoon87/silicon-buddy-wrapped.git",
+    "directory": "packages/dsh"
+  },
+  "bugs": {
+    "url": "https://github.com/lonelymoon87/silicon-buddy-wrapped/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "type": "module",
+  "icon": "./icon.svg",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./core-bridge": "./lib/core-bridge.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "icon.svg",
+    "cordis.patch.yml",
+    "docs/",
+    "locale/",
+    "lib/"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "silicon-buddy-wrapped",
+    "agent-checkup",
+    "wrapped",
+    "sbti"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.1 <0.3.0",
+    "node": ">=18.18.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "dependencies": {
+    "silicon-buddy-wrapped": "^0.1.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0"
+  }
+}

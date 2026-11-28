@@ -1,0 +1,43 @@
+MIT License
+
+Copyright (c) 2026 Silicon Buddy Wrapped Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Third-Party Brand Marks & Icon Attribution:
+- Product names, logos, and brand marks rendered in local report visualizations
+  belong to their respective owners and are used solely for descriptive
+  identification of locally installed tools.
+- Brand vector paths in `src/web/icons.js` include icons derived from
+  `@lobehub/icons` (MIT License) and Simple Icons (CC0 1.0 Universal).
+
+Third-Party Embedded Audio Attribution (Creative Commons Attribution):
+All 8 studio BGM excerpts (43s with fade-out) embedded offline in
+`src/web/video-audio-data.js` are redistributed under their original
+Creative Commons Attribution licenses:
+- `lofi`      : "Crazy Glue (Instrumental)" by Josh Woodward — CC-BY-4.0
+- `minimal`   : "Standard Jazz Bars" by Jason Shaw (Audionautix) — CC-BY-4.0
+- `synthwave` : "Alison" by Jason Shaw (Audionautix) — CC-BY-4.0
+- `electro`   : "Keep In Touch (Instrumental)" by Josh Woodward — CC-BY-4.0
+- `indie`     : "Paper Wings" by Jason Shaw (Audionautix) — CC-BY-4.0
+- `guofeng`   : "Shenyang" by Kevin MacLeod (Incompetech) — CC-BY-3.0
+- `bossa`     : "Casa Bossa Nova" by Kevin MacLeod (Incompetech) — CC-BY-4.0
+- `shuffle`   : "Acoustic Shuffle" by Jason Shaw (Audionautix) — CC-BY-4.0

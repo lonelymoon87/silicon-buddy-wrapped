@@ -1,0 +1,245 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/media/hero-parade-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="./docs/media/hero-parade-light.webp" />
+  <img src="./docs/media/hero-parade-light.webp" alt="Silicon Buddy Mascot Stickers" width="840" />
+</picture>
+
+<br />
+
+<img src="./assets/logo.png" alt="Silicon Buddy Wrapped Logo" width="76" />
+
+# Silicon Buddy Wrapped · 硅基搭子总结
+
+<p>
+  <strong>🇺🇸 English</strong> &nbsp;|&nbsp;
+  <a href="./README.zh.md">🇨🇳 简体中文</a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Agent_Harnesses-28_Local-C23B22?style=for-the-badge" alt="28 Local Agent Harnesses" />
+  <img src="https://img.shields.io/badge/Privacy-100%25_Local-2D6A4F?style=for-the-badge" alt="100% Local Processing" />
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D18.18-18181B?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js >= 18.18" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" /></a>
+</p>
+
+<p>
+  <a href="https://skills.sh/lonelymoon87/silicon-buddy-wrapped"><img src="https://skills.sh/b/lonelymoon87/silicon-buddy-wrapped" alt="skills.sh" /></a>
+  <a href="https://github.com/lonelymoon87/silicon-buddy-wrapped/stargazers"><img src="https://img.shields.io/github/stars/lonelymoon87/silicon-buddy-wrapped?style=flat-square&logo=github" alt="GitHub Stars" /></a>
+  <img src="https://img.shields.io/badge/Zero_Dependencies-Pure_Node_ESM-flat?style=flat-square" alt="Zero Dependencies" />
+</p>
+
+**Let your local AI Agents write your year-end report.**
+
+A cross-platform **Agent-Native Skill** for local Agents and Agent Harnesses: scans your local logs read-only with zero uploads, hands **only a redacted numeric summary** to the agent you're chatting with, and produces a complete offline HTML report across your local agents — featuring **9 analytical story cards**, **5 art themes**, **16+4 SBTI personas**, ready-to-share image/video exports, and a built-in local **Agent Checkup (Beta)**.
+
+<br />
+
+<img src="./docs/media/hero-showcase-en.gif" alt="Silicon Buddy Wrapped Live Showcase" width="840" />
+
+</div>
+
+---
+
+## <img src="./docs/media/m-qfda.png" width="34" align="absmiddle" /> Start in 30 Seconds — Just Tell Your Agent
+
+How to start: paste this **one sentence** into the agent you already use (Claude Code, Codex, Antigravity, Cursor, WorkBuddy, DSH, etc.):
+
+> Check out `https://github.com/lonelymoon87/silicon-buddy-wrapped` — install it as a local skill and generate my Agent Wrapped for this year.
+
+<p align="center">
+  <img src="./docs/media/chat-demo-en.webp" alt="One-sentence Agent installation and generation demo" width="820" />
+</p>
+
+Once installed, talk naturally — your agent handles the rest:
+
+| What you want | Just say to your agent |
+| :--- | :--- |
+| **Annual or custom Wrapped** | `"Generate my Agent Wrapped for this year"` / `"Last 30 days"` / `"From June to November"` |
+| **10-second tone rewrite** | `"Make the copy sharper and funnier — skip scanning and rewrite"` |
+| **Merge multiple computers** | On laptop B: `"Export a redacted Silicon Buddy packet labeled work-mac"` → On main PC: `"Generate my Wrapped and merge this .sbw.json"` |
+| **Agent Checkup pulse** | `"Run an Agent Checkup on my recent rework rate, loops, and idle skills"` |
+
+### Or Install via Plugin Marketplace / CLI
+
+```bash
+# Universal Agent Skill (works across Claude Code, Codex, Cursor, Antigravity, etc.)
+npx skills add lonelymoon87/silicon-buddy-wrapped
+```
+
+<details>
+<summary><b>📦 More install options (Claude Code Plugin · Codex Plugin · DSH · Local Source CLI)</b></summary>
+
+- **Claude Code (CLI / IDE)**:
+  ```text
+  /plugin marketplace add lonelymoon87/silicon-buddy-wrapped
+  /plugin install silicon-buddy-wrapped@silicon-buddy-wrapped
+  ```
+- **OpenAI Codex (CLI / Desktop App)**:
+  ```bash
+  codex plugin marketplace add lonelymoon87/silicon-buddy-wrapped
+  codex plugin add silicon-buddy-wrapped@silicon-buddy-wrapped
+  ```
+- **DeepSeek Harness (DSH Web / Desktop)** (offline install from local source; once published on npm, you can also run `dsh plugin --profile web add dsh-plugin-silicon-buddy-wrapped`):
+  ```bash
+  git clone https://github.com/lonelymoon87/silicon-buddy-wrapped.git
+  dsh plugin --profile web add ./silicon-buddy-wrapped/packages/dsh
+  ```
+- **Run Directly from Source (Node.js ≥ 18.18, zero `npm install` required)**:
+  ```bash
+  git clone https://github.com/lonelymoon87/silicon-buddy-wrapped.git
+  cd silicon-buddy-wrapped
+  node bin/cli.mjs --demo      # Launch local preview page with synthetic demo data
+  node bin/cli.mjs --dry-run   # Detect installed harnesses & log size (zero content read)
+  ```
+  <sub>Note: zero npm dependencies; SQLite-backed harnesses (OpenCode / WorkBuddy / Cursor / Hermes, etc.) prefer built-in <code>node:sqlite</code> on Node ≥ 22.13 and automatically fall back to system <code>python3</code> or <code>sqlite3</code> on Node 18–20.</sub>
+
+</details>
+
+---
+
+## <img src="./docs/media/m-lwda.png" width="34" align="absmiddle" /> Inside the 9 Story Cards — What We Measure
+
+The report walks through **9 story cards in a fixed narrative arc**:
+
+| # | Card | What's Shown | Data & Metric |
+| :---: | :--- | :--- | :--- |
+| **01** | **Archetype** (`cover`) | Cover persona title, year keyword seal, SBTI ticket band, 3 headline totals & agent observation | Aggregates active days, active local agents, and estimated hours; written by your agent from the redacted summary. |
+| **02** | **As Seen by Your AI** (`sbti`) | 4-letter SBTI verdict, hand-illustrated pocket-terminal sticker, 4 bipolar gauges & hidden egg tray | Computed locally across 4 axes — depth, focus, rhythm, and autonomy — with special patterns unlocking hidden blind-box types. |
+| **03** | **Compute Bill** (`receipt`) | Thermal-style token receipt, billable new tokens, *LOTR* trilogy equivalent, core counts & API-rate estimate | Counts new tokens only (`input + cacheWrite + output`, excluding cache reads), estimates equivalent cost from public API list prices, and toggles to S+/S/A/B tiers. |
+| **04** | **Agent Stack** (`arena`) | Cross-harness share bar across 28 local Agent Harnesses & Top 7 breakdown table | Ranks active local agents by combined user turns and sessions, showing active days, turns, and share. |
+| **05** | **Model Pantheon** (`models`) | Top 10 models across all harnesses with a dedicated `#1 Model` spotlight | Aggregates usage across all local agents by model, auto-tagging providers and ranking by share. |
+| **06** | **Project Roll Call** (`projects`) | Repos touched, `#1` project depth, 1-turn chats & Top 10 deepest projects | Clusters workspaces and ranks projects by turns with active days and lead agent; toggle live between real name, alias, and mosaic. |
+| **07** | **Tools & Skills** (`toolkit`) | Longest single-session tool chain banner, 3rd-party / MCP tools & custom Skills | Filters out built-in primitives (file I/O, shell, search) to rank MCP / third-party tools and invoked custom Skills. |
+| **08** | **Notable Days** (`milestones`) | Latest late-night session, 24-hour local-timezone skyline (dual peaks) & 2×2 milestone cards | Maps your 24-hour local-timezone curve, latest late-night session, peak day, longest streak, peak burn day, and weekend activity. |
+| **09** | **Closing Dispatch** (`letter`) | First-person sign-off note from your `#1` harness (`harnesses[0]`) with postmark & square seal | Written by your agent from the redacted summary in 3 voices — **Field Notes / Activity Log / Deadpan** — switchable live in the browser. |
+
+---
+
+## <img src="./docs/media/m-qwdc.png" width="34" align="absmiddle" /> SBTI — 4 Behavioral Axes & the 16+4 Sticker Codex
+
+**SBTI** stands for **Silicon Buddy Type Indicator**. It's meant to be fun, not a pure cyber-horoscope — computed locally across **4 independent orthogonal axes** forming **16 core types** that reflect how you collaborate with your agents, plus **4 hidden blind-box personas** triggered by special patterns.
+
+| Axis | Left Pole | Right Pole | Metric & Threshold |
+| :--- | :--- | :--- | :--- |
+| **Depth** | `Q` Quick | `L` Long | Single-turn session share — pivot **42%** (`> 42%` → `Q`) |
+| **Focus** | `F` Focus | `W` Wide | Effective project count `N_eff = 1 / Σ s_i²` — pivot **2.6** (`> 2.6` → `W`) |
+| **Rhythm** | `D` Daytime | `N` Night | Evening & late-night (20:00–04:59) activity share — pivot **30%** (`≥ 30%` → `N`) |
+| **Autonomy** | `C` Co-pilot | `A` Autopilot | Average tool calls per user turn — pivot **3.5 tools/turn** (`≥ 3.5` → `A`) |
+
+> As for the **4 hidden blind-box personas** and the **low-sample Easter egg** — we'll keep their trigger rules a surprise until you run your own.
+
+<p align="center">
+  <img src="./docs/media/sbti-family-en.webp" alt="SBTI 16+4 Silicon Buddy Sticker Specimen Wall" width="880" />
+</p>
+
+---
+
+## <img src="./docs/media/m-lfnc.png" width="34" align="absmiddle" /> Agent Checkup (Beta)
+
+<p align="center">
+  <img src="./docs/media/checkup-en.webp" alt="Agent Checkup Lite Panel Preview" width="840" />
+</p>
+
+**Agent Checkup** reviews your local agent history across 4 core dimensions:
+
+- **Execution & Delivery**: Rework friction rate, P90 consecutive tool chain, and mid-run stall nudge rate;
+- **Context & Efficiency**: Prompt cache read ratio, 1-turn short-session share, and tool calls per user turn;
+- **Config & Tool Assets**: Global rule file hygiene and usage of installed Skills / MCP tools;
+- **Collaboration Rhythm**: Late-night correction drift, late-night active days, and lead harness share.
+
+---
+
+## Privacy by Architecture — 100% Local Processing
+
+<p align="center">
+  <img src="./docs/media/privacy-flow-en.webp" alt="3-Step Local Privacy Architecture" width="860" />
+</p>
+
+- **Read-only local scan & zero network**: Scanning, metric computation, verification, and offline HTML rendering run 100% locally with zero outbound network calls and a strict credential blocklist (`.env`, SSH keys, `auth.json`, etc.). When you ask your connected coding agent to draft copy, it receives only a few dozen KB of redacted numeric summary — never raw transcripts.
+- **One-click visual masking**: Switch project names live in the sidebar between **Real Short Name**, **Alias (`Project #A`)**, and **Pixel Mosaic**, and hide cost estimates or source labels before sharing.
+- **Multi-machine `.sbw.json` merge**: Export redacted summary packets from a work laptop or cloud VM and merge them on your primary machine in one command.
+
+---
+
+## Reference
+
+<details>
+<summary><b>🧩 Supported 28 Local Agent Harnesses (not every client manually verified)</b></summary>
+
+<br />
+
+| Parser Family | Supported Clients |
+| :--- | :--- |
+| **Claude JSONL Family (4)** | **Claude Code** · **Qoder** · **Qoder CN** · **Qwen Work** |
+| **OpenCode SQLite Family (4)** | **OpenCode** · **ZCode** · **MiMo Code** · **Kilo Code** |
+| **Tencent Buddy Family (2)** | **WorkBuddy** · **CodeBuddy** |
+| **Pi Runtime Family (2)** | **Pi** · **MiniMax Code** |
+| **Core Standalone Adapters (7)** | **Codex** · **DSH** · **Hermes Agent** · **Gemini CLI** · **OpenClaw** · **Cursor** · **Antigravity** |
+| **Extended Local CLIs / IDEs (9)** | **Factory Droid** · **Kimi Code** · **Qwen Code** · **Grok Build** · **Goose** · **Amp** · **Kiro** · **Copilot CLI** · **Zed** |
+
+> Runtime note: zero `npm install` required (runs directly on Node.js ≥ 18.18). SQLite-backed harnesses (OpenCode / WorkBuddy / Cursor / Hermes, etc.) prefer built-in `node:sqlite` on Node ≥ 22.13 and automatically fall back to system `python3` or `sqlite3` on Node 18–20.
+
+</details>
+
+<details>
+<summary><b>🤖 For AI Agents — Automated Install & Execution Protocol</b></summary>
+
+<br />
+
+If your user shared this repository URL and asked you to install or run **Silicon Buddy Wrapped**, follow these steps (zero `npm install` required; runs directly on **Node.js ≥ 18.18**):
+
+1. **Preflight check — Node.js ≥ 18.18**:
+   - Run `node -v`. If Node.js is missing or `< 18.18`, politely inform the user that **Node.js ≥ 18.18** is required (recommend **Node 22 LTS** for native SQLite reading), share the matching install option (macOS: `brew install node`; Windows: `winget install OpenJS.NodeJS.LTS`; or official installer at `https://nodejs.org`), and **wait for the user's explicit confirmation before installing or continuing** (never install silently).
+
+2. **Install into your Harness's Skill folder**:
+   - Claude Code: `~/.claude/skills/silicon-buddy-wrapped`
+   - Codex: `~/.codex/skills/silicon-buddy-wrapped`
+   - Antigravity: `~/.gemini/antigravity/skills/silicon-buddy-wrapped`
+   - WorkBuddy: `~/.workbuddy/skills/silicon-buddy-wrapped`
+   - DSH: `~/.dsh/skills/silicon-buddy-wrapped`
+   - Cursor / CodeArts / Other: `~/.cursor/skills/silicon-buddy-wrapped` (or workspace skill dir)
+
+   ```bash
+   git clone https://github.com/lonelymoon87/silicon-buddy-wrapped.git "<SKILL_DIR>"
+   ```
+
+3. **Read [`SKILL.md`](./SKILL.md) immediately and follow its 4-step workflow**:
+   - **Step 1 (`--dry-run`)**: Run `node "<SKILL_DIR>/bin/cli.mjs" --dry-run` first and wait for confirmation unless the user asked to run immediately.
+   - **Step 2 (`--scan-only`)**: Run `node "<SKILL_DIR>/bin/cli.mjs" --scan-only --out "$HOME/.silicon-buddy-wrapped/summary.json"`. Never read raw logs, credentials, `.sbw.json`, or `local-labels.json` directly.
+   - **Step 3 (Write `narrative.json` — DO NOT SKIP)**: Read `$HOME/.silicon-buddy-wrapped/summary.json` and write `$HOME/.silicon-buddy-wrapped/narrative.json` across the 3 voices (`fieldnotes` / `telemetry` / `deadpan`, default `fieldnotes`) per [`SKILL.md`](./SKILL.md) Step 3.
+   - **Step 4 (`--html`)**: Build & auto-open `$HOME/.silicon-buddy-wrapped/agent-wrapped.html` via `node "<SKILL_DIR>/bin/cli.mjs" --html --summary "$HOME/.silicon-buddy-wrapped/summary.json" --narrative "$HOME/.silicon-buddy-wrapped/narrative.json" --out "$HOME/.silicon-buddy-wrapped/agent-wrapped.html"` (do NOT pass `--no-open`; in IDE chats, do not tell the user to click `.html` links directly—let the CLI open the real browser or offer Finder/Explorer / `--serve` fallback if blocked).
+
+</details>
+
+<details>
+<summary><b>🛠️ Local Development & Self-Tests</b></summary>
+
+```bash
+npm test                  # Full unit tests + static zero-network audit
+npm run demo              # Launch local preview page with synthetic demo data
+npm run dry-run           # Detect local harnesses & log sizes (zero content read)
+```
+
+</details>
+
+---
+
+## 💬 Share Your Persona & Contribute
+
+- **Share your report & SBTI**: Drop your 4-letter SBTI persona or top model breakdown in [Discussions](https://github.com/lonelymoon87/silicon-buddy-wrapped/discussions) (use the sidebar toggle to mask private project names before sharing).
+- **Missing a harness or broken parser?**: Local agent log formats evolve fast — open an issue or PR if a client is missing or needs a parser update.
+- **About Agent Checkup (Beta)**: We're actively building a deeper, dedicated local Agent diagnostics & remediation platform — star the repo to stay tuned.
+
+---
+
+<div align="center">
+
+<img src="./docs/media/m-404.png" alt="404 Silicon Buddy" width="52" />
+
+<br />
+
+<sub>Made with thermal paper & midnight coffee by <a href="https://github.com/lonelymoon87">@lonelymoon87</a> · <a href="./LICENSE">MIT License</a></sub>
+
+</div>

@@ -1,0 +1,15 @@
+{
+  "name": "silicon-buddy-wrapped",
+  "description": "Official self-hosted marketplace for Silicon Buddy Wrapped.",
+  "owner": {
+    "name": "lonelymoon87",
+    "url": "https://github.com/lonelymoon87"
+  },
+  "plugins": [
+    {
+      "name": "silicon-buddy-wrapped",
+      "source": "./",
+      "description": "Local-first cross-harness Agent Wrapped across 28 coding agent harnesses: 5 art themes, 8 CC-BY tracks, 16+4 SBTI, card/video exports, and built-in Agent Checkup (Beta)."
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "name": "silicon-buddy-wrapped",
+  "version": "0.1.0",
+  "description": "Local-first cross-harness Agent Wrapped across 28 coding agent harnesses: 5 art themes, 8 CC-BY tracks, 16+4 SBTI, card/video exports, and built-in Agent Checkup (Beta).",
+  "author": {
+    "name": "lonelymoon87",
+    "url": "https://github.com/lonelymoon87"
+  },
+  "homepage": "https://github.com/lonelymoon87/silicon-buddy-wrapped",
+  "repository": "https://github.com/lonelymoon87/silicon-buddy-wrapped",
+  "license": "MIT",
+  "keywords": [
+    "wrapped",
+    "agent-checkup",
+    "sbti",
+    "local-first",
+    "coding-agent",
+    "codex"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Silicon Buddy Wrapped",
+    "shortDescription": "Local Agent Wrapped & SBTI",
+    "longDescription": "Read-only local scan across 28 coding agent harnesses with agent-crafted bilingual narrative, 5 art themes, 8 CC-BY tracks, 16+4 SBTI, 30fps story video exports, and built-in Agent Checkup (Beta).",
+    "developerName": "lonelymoon87",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive"
+    ],
+    "defaultPrompt": [
+      "Generate my Silicon Buddy Wrapped for this year",
+      "Show my 30-day Silicon Buddy Wrapped and Agent Checkup pulse",
+      "Export a redacted .sbw.json packet for multi-machine merge"
+    ],
+    "logo": "./assets/logo.svg"
+  }
+}

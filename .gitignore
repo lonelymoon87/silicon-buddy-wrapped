@@ -1,0 +1,11 @@
+.local/
+dist/
+*.local.json
+*.sbw.json
+summary.json
+narrative.json
+local-labels.json
+pa-summary.json
+agent-eval-*.md
+.DS_Store
+node_modules/
