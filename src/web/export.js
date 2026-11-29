@@ -454,7 +454,7 @@ export const SKIN_SPECS = {
     },
     kickerMap: {
       zh: {
-        cover: { no: "ISSUE", kicker: "年度人格" },
+        cover: { no: "ISSUE", kicker: "年度切片" },
         sbti: { no: "ISSUE", kicker: "搭子眼里的你" },
         receipt: { no: "ISSUE", kicker: "算力账单" },
         arena: { no: "ISSUE", kicker: "主力搭子" },
@@ -469,7 +469,7 @@ export const SKIN_SPECS = {
         ALL: { no: "SPECIAL", kicker: "年度总览" },
       },
       en: {
-        cover: { no: "ISSUE", kicker: "ARCHETYPE" },
+        cover: { no: "ISSUE", kicker: "SNAPSHOT" },
         sbti: { no: "ISSUE", kicker: "AS SEEN BY YOUR AI" },
         receipt: { no: "ISSUE", kicker: "COMPUTE BILL" },
         arena: { no: "ISSUE", kicker: "AGENT STACK" },
@@ -510,7 +510,7 @@ export const SKIN_SPECS = {
     },
     kickerMap: {
       zh: {
-        cover: { no: "FIG. 01", kicker: "年度人格图录" },
+        cover: { no: "FIG. 01", kicker: "年度切片图录" },
         sbti: { no: "EDITION 02", kicker: "搭子眼里的你" },
         receipt: { no: "PLATE 03", kicker: "算力标本" },
         arena: { no: "INDEX 04", kicker: "搭子名录" },
@@ -525,7 +525,7 @@ export const SKIN_SPECS = {
         ALL: { no: "MONOGRAPH", kicker: "年度独立图录" },
       },
       en: {
-        cover: { no: "FIG. 01", kicker: "Archetype Study" },
+        cover: { no: "FIG. 01", kicker: "Annual Snapshot" },
         sbti: { no: "EDITION 02", kicker: "As Seen by Your AI" },
         receipt: { no: "PLATE 03", kicker: "Compute Specimen" },
         arena: { no: "INDEX 04", kicker: "Agent Roster" },
@@ -600,7 +600,7 @@ export const SKIN_SPECS = {
         ALL: "总卷 · 岁末全览",
       },
       en: {
-        cover: "ARCHETYPE",
+        cover: "SNAPSHOT",
         sbti: "AS SEEN BY YOUR AI",
         receipt: "TREASURY LEDGER",
         arena: "COMPANIONS",
@@ -1158,7 +1158,7 @@ function yearFromSummary(summary) {
 /* ---------------- View model shared by DOM + Canvas + Video ---------------- */
 
 export const CARD_META = {
-  cover: { no: "01", kicker: "PERSONA · 年度人格" },
+  cover: { no: "01", kicker: "SNAPSHOT · 年度切片" },
   sbti: { no: "02", kicker: "SBTI · 搭子眼里的你" },
   receipt: { no: "03", kicker: "RECEIPT · 算力小票" },
   arena: { no: "04", kicker: "AGENTS · 主力搭子" },
@@ -1173,7 +1173,7 @@ export const CARD_META = {
 };
 
 export const CARD_META_EN = {
-  cover: { no: "01", kicker: "PERSONA · ARCHETYPE" },
+  cover: { no: "01", kicker: "SNAPSHOT · AT A GLANCE" },
   sbti: { no: "02", kicker: "SBTI · AS SEEN BY YOUR AI" },
   receipt: { no: "03", kicker: "RECEIPT · COMPUTE BILL" },
   arena: { no: "04", kicker: "AGENTS · TOP HARNESSES" },

@@ -9,7 +9,7 @@ import { openBrowser } from "../src/open-browser.mjs";
 import { discoverAllHarnesses, scanAllHarnesses } from "../src/adapters/index.mjs";
 import { resolveTimeRange } from "../src/adapters/utils.mjs";
 import { aggregateDualPaViews, stripSummaryForDisk } from "../src/aggregate.mjs";
-import { lintAndNormalizeNarrative } from "../src/narrative-engine.mjs";
+import { buildNarrativeInput, lintAndNormalizeNarrative } from "../src/narrative-engine.mjs";
 import { buildScanPacket, loadScanPackets, mergeAdapterSources } from "../src/packet.mjs";
 import { buildDemoBundle } from "../src/demo.mjs";
 import { formatEvalMarkdown, formatEvalTerminal } from "../src/eval-report.mjs";
@@ -27,6 +27,7 @@ function parseArgs(argv) {
     demo: false,
     dryRun: false,
     scanOnly: false,
+    narrativeInput: false,
     exportPacket: false,
     noLocal: false,
     serve: false,
@@ -51,6 +52,7 @@ function parseArgs(argv) {
     labels: null,
     summary: null,
     narrative: null,
+    prior: null,
     include: null,
     home: os.homedir(),
     version: false,
@@ -73,6 +75,7 @@ function parseArgs(argv) {
     "--labels",
     "--summary",
     "--narrative",
+    "--prior",
     "--include",
     "--home",
     "--lang",
@@ -88,6 +91,7 @@ function parseArgs(argv) {
     if (a === "--demo") args.demo = true;
     else if (a === "--dry-run") args.dryRun = true;
     else if (a === "--scan-only") args.scanOnly = true;
+    else if (a === "--narrative-input") args.narrativeInput = true;
     else if (a === "--export") args.exportPacket = true;
     else if (a === "--no-local") args.noLocal = true;
     else if (a === "--serve") args.serve = true;
@@ -118,6 +122,7 @@ function parseArgs(argv) {
       else if (a === "--labels") args.labels = val;
       else if (a === "--summary") args.summary = val;
       else if (a === "--narrative") args.narrative = val;
+      else if (a === "--prior") args.prior = val;
       else if (a === "--include") args.include = val.split(",").map((s) => s.trim()).filter(Boolean);
       else if (a === "--home") args.home = val;
       else if (a === "--lang") {
@@ -285,6 +290,15 @@ function writeSiblingPaSummary(summaryOutPath, paSummary) {
   return paPath;
 }
 
+function writeSiblingNarrativeInput(summaryOutPath, summary, { priorNarrative = null } = {}) {
+  const inputPath = path.join(path.dirname(summaryOutPath), "narrative-input.json");
+  const projected = buildNarrativeInput(summary, { priorNarrative });
+  const json = JSON.stringify(projected, null, 2);
+  fs.mkdirSync(path.dirname(inputPath), { recursive: true });
+  fs.writeFileSync(inputPath, json, "utf8");
+  return { inputPath, bytes: Buffer.byteLength(json, "utf8"), projected };
+}
+
 function attachSnapshotMetadata(summary, slug) {
   const safeSlug = String(slug || "report").replace(/[^a-zA-Z0-9._-]/g, "-");
   summary.reportId = safeSlug;
@@ -298,6 +312,7 @@ function writeSnapshotRun(defaultWorkDir, summary, localLabels, paSummary = null
   const snapSummaryPath = path.join(snapDir, "summary.json");
   fs.mkdirSync(snapDir, { recursive: true });
   fs.writeFileSync(snapSummaryPath, JSON.stringify(stripSummaryForDisk(summary), null, 2), "utf8");
+  writeSiblingNarrativeInput(snapSummaryPath, summary);
   writeLocalLabels(snapSummaryPath, localLabels);
   writeSiblingPaSummary(snapSummaryPath, paSummary);
   return { snapDir, snapSummaryPath };
@@ -393,7 +408,9 @@ Agent 体检（Beta · Layer-0 快速初诊）:
 
 Wrapped 选项:
   --dry-run             仅探测本机安装了哪些 Agent Harness 与文件体积，不读取内容
-  --scan-only           仅执行本地只读扫描并输出脱敏 summary.json + 隔离的 local-labels.json
+  --scan-only           仅执行本地只读扫描并输出脱敏 summary.json、精简 narrative-input.json + 隔离的 local-labels.json
+  --narrative-input     基于已有 summary.json 快速投影精简写稿输入视图 narrative-input.json（搭配 --prior 可为重写注入去重黑名单）
+  --prior <path>        配合 --narrative-input 使用：读取旧 narrative.json 提取已用标题/关键词/角度黑名单，避免重写复读
   --export              多机收集模式：仅扫描并导出脱敏中间包（.sbw.json），不生成报告、不开浏览器（默认保留目录短名，加 --no-labels 可彻底剥离）
   --label <name>        为当前机器指定自定义标签（用于 --export 文件名或 --merge 设备标识，绝不自动读取主机名/用户名）
   --merge <paths|dir>   合并一台或多台其他电脑导出的 .sbw.json（支持逗号分隔、多次传参或直接传目录），与本机数据无缝联合分析
@@ -540,6 +557,50 @@ async function main() {
     console.log(formatEvalTerminal(summary));
     const mdPath = writeEvalMarkdown(path.dirname(sPath), summary, args.evalOut);
     console.log(`📄 体检单 Markdown 已写入：${mdPath}\n`);
+    return;
+  }
+
+  // 2a. Fast narrative-input.json projection from existing summary.json (and optional --prior blacklist for Mode D)
+  if (args.narrativeInput) {
+    const sPath = path.resolve(args.summary || path.join(defaultWorkDir, "summary.json"));
+    if (!fs.existsSync(sPath)) {
+      console.error(`找不到 summary.json：${sPath}`);
+      process.exitCode = 1;
+      return;
+    }
+    let summary;
+    try {
+      summary = JSON.parse(fs.readFileSync(sPath, "utf8"));
+    } catch (err) {
+      console.error(`无法读取或解析 summary.json（${sPath}）：${err?.message || String(err)}`);
+      process.exitCode = 1;
+      return;
+    }
+    let priorNarrative = null;
+    if (args.prior) {
+      const pPath = path.resolve(args.prior);
+      if (fs.existsSync(pPath)) {
+        const loadedPrior = loadNarrativeArg(pPath);
+        if (!loadedPrior.ok) {
+          process.exitCode = 1;
+          return;
+        }
+        priorNarrative = loadedPrior.narrative;
+      }
+    }
+    const outPath = path.resolve(args.out || path.join(path.dirname(sPath), "narrative-input.json"));
+    const projected = buildNarrativeInput(summary, { priorNarrative });
+    const json = JSON.stringify(projected, null, 2);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, json, "utf8");
+    const sizeKB = (Buffer.byteLength(json, "utf8") / 1024).toFixed(1);
+    console.log(`✅ 精简写稿输入已生成：${outPath} (${sizeKB} KB)`);
+    if (projected.rewriteBlacklist) {
+      const bl = projected.rewriteBlacklist;
+      console.log(
+        `   重写去重黑名单：${bl.usedTitles.length} 个旧标题 · ${bl.usedKeywords.length} 个旧印章词 · ${bl.usedAngles.length} 个旧切面`
+      );
+    }
     return;
   }
 
@@ -835,12 +896,14 @@ async function main() {
   const outPath = path.resolve(args.out || path.join(defaultWorkDir, "summary.json"));
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, JSON.stringify(stripSummaryForDisk(summary), null, 2), "utf8");
+  const { inputPath: narrativeInputPath } = writeSiblingNarrativeInput(outPath, summary);
   const labelsPath = writeLocalLabels(outPath, mergedDiskLabels);
   const paPath = writeSiblingPaSummary(outPath, paSummary);
   const { snapSummaryPath } = writeSnapshotRun(defaultWorkDir, summary, mergedDiskLabels, paSummary);
 
   const elapsed = ((Date.now() - startMs) / 1000).toFixed(2);
   console.log(`✅ 扫描完成（耗时 ${elapsed}s），脱敏统计已写入：${outPath}`);
+  console.log(`   精简写稿输入已写入：${narrativeInputPath}（供本机 Agent 写文案使用）`);
   if (collected.deviceCount > 1) {
     console.log(`   多机合并：${collected.deviceCount} 台设备（${collected.deviceLabels.join(" + ")}）`);
   }
@@ -874,7 +937,7 @@ async function main() {
   }
 
   if (args.scanOnly) {
-    console.log("\n下一步：可让本机 Agent 仅读取上述脱敏 summary.json 生成专属 narrative.json，再用 --html 生成单文件离线报告（或用 --serve 本地预览）。\n");
+    console.log("\n下一步：可让本机 Agent 仅读取上述精简 narrative-input.json 生成专属 narrative.json，再用 --html 搭配 summary.json 生成单文件离线报告（或用 --serve 本地预览）。\n");
     return;
   }
 

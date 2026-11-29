@@ -4,6 +4,7 @@ dist/
 *.sbw.json
 summary.json
 narrative.json
+narrative-input.json
 local-labels.json
 pa-summary.json
 agent-eval-*.md

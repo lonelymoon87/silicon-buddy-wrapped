@@ -615,6 +615,230 @@ function computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuir
 }
 
 /**
+ * Computes a strictly single-source, privacy-safe dossier for harnesses[0] (Card 09 sender)
+ * directly from harnesses[0]'s own sessions and events — zero raw text, zero cross-tool stitching.
+ */
+function computeSenderDossier({
+  harnesses,
+  allSessions,
+  allEvents,
+  hashToAlias,
+  sessionTurnLookup,
+  effectiveTz,
+  totalSessions,
+  totalUsd,
+}) {
+  if (!Array.isArray(harnesses) || harnesses.length === 0) return null;
+  const sender = harnesses[0];
+  const senderId = sender.id;
+  const senderSessions = (allSessions || []).filter((s) => s && s.harness === senderId);
+  const senderEvents = (allEvents || []).filter(
+    (ev) => ev && ev.harness === senderId && ev.ts && ACTIVE_EVENT_ROLES.has(ev.role)
+  );
+
+  const sessionProjectLookup = new Map();
+  const sessionDateLookup = new Map();
+  const allSenderDates = new Set();
+
+  for (const s of senderSessions) {
+    if (s.id && s.projectHash) sessionProjectLookup.set(s.id, s.projectHash);
+    if (s.startedAt) {
+      const dk = toLocalDateKey(s.startedAt, effectiveTz);
+      allSenderDates.add(dk);
+      if (s.id && !sessionDateLookup.has(s.id)) sessionDateLookup.set(s.id, dk);
+    }
+  }
+
+  const dayTurns = new Map();
+  const daySessionSet = new Map();
+  const dayProjectTurns = new Map();
+  let ownLatestCandidate = null;
+
+  for (const ev of senderEvents) {
+    const zp = getZonedParts(ev.ts, effectiveTz);
+    const dk = zp.dateKey;
+    allSenderDates.add(dk);
+    if (ev.sessionId) {
+      const prevDk = sessionDateLookup.get(ev.sessionId);
+      if (!prevDk || dk < prevDk) sessionDateLookup.set(ev.sessionId, dk);
+    }
+    if (ev.role !== "user") continue;
+
+    dayTurns.set(dk, (dayTurns.get(dk) || 0) + 1);
+    if (!daySessionSet.has(dk)) daySessionSet.set(dk, new Set());
+    if (ev.sessionId) daySessionSet.get(dk).add(ev.sessionId);
+
+    const pHash = ev.projectHash || (ev.sessionId ? sessionProjectLookup.get(ev.sessionId) : null) || null;
+    if (pHash) {
+      if (!dayProjectTurns.has(dk)) dayProjectTurns.set(dk, new Map());
+      const pm = dayProjectTurns.get(dk);
+      pm.set(pHash, (pm.get(pHash) || 0) + 1);
+    }
+
+    if (zp.hour >= 0 && zp.hour < 5) {
+      const depthScore = zp.hour * 60 + zp.minute;
+      const turnsInSession = (ev.sessionId && sessionTurnLookup?.get(ev.sessionId)) || 1;
+      if (
+        !ownLatestCandidate ||
+        depthScore > ownLatestCandidate.depthScore ||
+        (depthScore === ownLatestCandidate.depthScore && turnsInSession > ownLatestCandidate.turnsInSession)
+      ) {
+        ownLatestCandidate = {
+          date: dk,
+          time: `${String(zp.hour).padStart(2, "0")}:${String(zp.minute).padStart(2, "0")}`,
+          projectAlias: pHash ? hashToAlias.get(pHash) || null : null,
+          turnsInSession,
+          depthScore,
+        };
+      }
+    }
+  }
+
+  // Fallback to sender's own session timestamps when a harness has no dated user-role events
+  if (dayTurns.size === 0) {
+    for (let i = 0; i < senderSessions.length; i++) {
+      const s = senderSessions[i];
+      if (!s.startedAt) continue;
+      const dk = toLocalDateKey(s.startedAt, effectiveTz);
+      dayTurns.set(dk, (dayTurns.get(dk) || 0) + (s.userTurns || 0));
+      if (!daySessionSet.has(dk)) daySessionSet.set(dk, new Set());
+      daySessionSet.get(dk).add(s.id || `s-${i}`);
+      if (s.projectHash) {
+        if (!dayProjectTurns.has(dk)) dayProjectTurns.set(dk, new Map());
+        const pm = dayProjectTurns.get(dk);
+        pm.set(s.projectHash, (pm.get(s.projectHash) || 0) + Math.max(1, s.userTurns || 1));
+      }
+    }
+  }
+
+  const firstMetDate = [...allSenderDates].sort()[0] || null;
+
+  let ownPeakDay = null;
+  for (const [dk, turns] of dayTurns.entries()) {
+    const sessCount = daySessionSet.get(dk)?.size || 1;
+    if (
+      !ownPeakDay ||
+      turns > ownPeakDay.userTurns ||
+      (turns === ownPeakDay.userTurns && sessCount > ownPeakDay.sessions) ||
+      (turns === ownPeakDay.userTurns && sessCount === ownPeakDay.sessions && dk > ownPeakDay.date)
+    ) {
+      let topProjHash = null;
+      let topProjCount = -1;
+      const pm = dayProjectTurns.get(dk);
+      if (pm) {
+        for (const [h, cnt] of pm.entries()) {
+          if (cnt > topProjCount) {
+            topProjCount = cnt;
+            topProjHash = h;
+          }
+        }
+      }
+      ownPeakDay = {
+        date: dk,
+        sessions: sessCount,
+        userTurns: turns,
+        topProjectAlias: topProjHash ? hashToAlias.get(topProjHash) || null : null,
+      };
+    }
+  }
+
+  let longestSession = null;
+  if (senderSessions.length > 0) {
+    const maxTurns = senderSessions.reduce((m, s) => Math.max(m, s.userTurns || 0), 0);
+    let best = null;
+    for (const s of senderSessions) {
+      if (!best) {
+        best = s;
+        continue;
+      }
+      const primaryDiff =
+        maxTurns >= 3
+          ? (s.userTurns || 0) - (best.userTurns || 0)
+          : (s.maxConsecutiveTools || 0) - (best.maxConsecutiveTools || 0);
+      const secondaryDiff =
+        maxTurns >= 3
+          ? (s.maxConsecutiveTools || 0) - (best.maxConsecutiveTools || 0)
+          : (s.userTurns || 0) - (best.userTurns || 0);
+      const toolDiff = (s.toolCalls || 0) - (best.toolCalls || 0);
+      if (primaryDiff > 0 || (primaryDiff === 0 && secondaryDiff > 0) || (primaryDiff === 0 && secondaryDiff === 0 && toolDiff > 0)) {
+        best = s;
+      }
+    }
+    if (best) {
+      longestSession = {
+        date: best.startedAt
+          ? toLocalDateKey(best.startedAt, effectiveTz)
+          : (best.id && sessionDateLookup.get(best.id)) || null,
+        userTurns: best.userTurns || 0,
+        maxConsecutiveTools: best.maxConsecutiveTools || 0,
+        projectAlias: best.projectHash ? hashToAlias.get(best.projectHash) || null : null,
+      };
+    }
+  }
+
+  const ownLatestNight = ownLatestCandidate
+    ? {
+        date: ownLatestCandidate.date,
+        time: ownLatestCandidate.time,
+        projectAlias: ownLatestCandidate.projectAlias,
+        turnsInSession: ownLatestCandidate.turnsInSession,
+      }
+    : null;
+
+  let rivalSplit = null;
+  if (harnesses.length >= 2) {
+    const rivals = harnesses.slice(1);
+    const usdRival = [...rivals]
+      .filter((h) => h.hasTokenData && (h.apiEquivalentUSD || 0) > 0 && totalUsd >= 20)
+      .sort((a, b) => (b.apiEquivalentUSD || 0) - (a.apiEquivalentUSD || 0))
+      .find((h) => {
+        const share = (h.apiEquivalentUSD || 0) / totalUsd;
+        const sessShare = (h.sessions || 0) / Math.max(1, totalSessions || 1);
+        return (
+          (h.apiEquivalentUSD || 0) >= (sender.apiEquivalentUSD || 0) * 1.25 ||
+          (share >= 0.25 && (!sender.hasTokenData || Math.abs(share - sessShare) >= 0.12))
+        );
+      });
+    const sessionRival =
+      !usdRival &&
+      (rivals[0].sessions || 0) >= 3 &&
+      ((sender.sessions || 0) >= (rivals[0].sessions || 1) * 1.5 ||
+        (rivals[0].sessions || 0) >= (sender.sessions || 1) * 1.5 ||
+        (rivals[0].sharePct || 0) >= 15)
+        ? rivals[0]
+        : null;
+    const rival = usdRival || sessionRival;
+    if (rival) {
+      rivalSplit = {
+        rivalName: rival.name,
+        senderSessions: sender.sessions || 0,
+        rivalSessions: rival.sessions || 0,
+        senderUsd: sender.hasTokenData ? +(sender.apiEquivalentUSD || 0).toFixed(2) : null,
+        rivalUsd: rival.hasTokenData ? +(rival.apiEquivalentUSD || 0).toFixed(2) : null,
+        usdSharePct:
+          rival.hasTokenData && totalUsd > 0 && (rival.apiEquivalentUSD || 0) > 0
+            ? Math.round(((rival.apiEquivalentUSD || 0) / totalUsd) * 100)
+            : null,
+      };
+    }
+  }
+
+  return {
+    senderId,
+    senderName: sender.name,
+    sessions: sender.sessions || 0,
+    activeDays: sender.activeDays || 0,
+    sharePct: sender.sharePct || 0,
+    toolCalls: sender.toolCalls || 0,
+    firstMetDate,
+    ownPeakDay,
+    longestSession,
+    ownLatestNight,
+    rivalSplit,
+  };
+}
+
+/**
  * Extracts strictly local-only project short names keyed by Project Alias ("Project #A": "poc").
  * Never embedded into LLM-facing summary.json.
  */
@@ -1310,6 +1534,16 @@ export function aggregateResults(
     quirks: combinedQuirks,
   };
 
+  summary.senderDossier = computeSenderDossier({
+    harnesses,
+    allSessions,
+    allEvents,
+    hashToAlias,
+    sessionTurnLookup,
+    effectiveTz,
+    totalSessions: allSessions.length,
+    totalUsd: apiEquivalentUSD,
+  });
   summary.notableDays = computeNotableDays(summary);
   summary.eval = computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuirks, adapterResults);
   summary.sbti = computeSbti(summary, { allSessions, projectMap, combinedMood, combinedQuirks });

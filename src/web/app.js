@@ -1864,7 +1864,7 @@ function appSyncChromeI18n(M) {
   kwInp.maxLength = isEn ? 6 : 2;
   kwInp.placeholder = isEn ? `Current: ${M.persona.keyword}` : `当前：${M.persona.keyword}`;
 
-  document.getElementById("customTitleLabel").textContent = isEn ? "Cover title" : "封面称号";
+  document.getElementById("customTitleLabel").textContent = isEn ? "Cover title" : "封面标题";
   const titleInp = document.getElementById("customTitleInput");
   titleInp.maxLength = isEn ? 36 : 22;
   titleInp.placeholder = M.persona.title;

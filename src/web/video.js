@@ -144,7 +144,7 @@ const VID_GEOMS = {
 export const VIDEO_ASPECTS = Object.keys(VID_GEOMS);
 
 const VID_CARD_LABELS = {
-  cover: ["年度人格", "ARCHETYPE"],
+  cover: ["年度切片", "SNAPSHOT"],
   sbti: ["搭子眼里的你", "AS SEEN BY YOUR AI"],
   receipt: ["算力小票", "COMPUTE BILL"],
   arena: ["主力搭子", "AGENT STACK"],
@@ -283,7 +283,7 @@ function vidBuildScenes(deck, { edition = DEFAULT_VIDEO_EDITION, trackId = "lofi
     const c = list[i];
     const next = list[i + 1];
     if (c === "cover") {
-      scenes.push({ key: "cover", cards: ["cover"], bars: B.cover, dur: +(B.cover * bar).toFixed(3), fx: "reveal", labelZh: isGf ? "人物志" : "年度人格", labelEn: "ARCHETYPE" });
+      scenes.push({ key: "cover", cards: ["cover"], bars: B.cover, dur: +(B.cover * bar).toFixed(3), fx: "reveal", labelZh: isGf ? "人物志" : "年度切片", labelEn: "SNAPSHOT" });
     } else if (ed.paired && c === "sbti" && next === "receipt") {
       scenes.push({ key: "sbti", cards: ["sbti", "receipt"], bars: B.sbtiPair, dur: +(B.sbtiPair * bar).toFixed(3), fx: "duo", sbtiSingle: true, labelZh: isGf ? "御批品鉴 & 户部钱粮簿" : "搭子眼里的你 & 算力小票", labelEn: "SBTI & COMPUTE BILL" });
       i += 1;

@@ -35,17 +35,19 @@ export function normalizeToneKey(tone) {
  */
 export const YEAR_KEYWORD_POOLS = {
   peak_bimodal: { zh: ["连轴", "双班", "守夜"], en: ["SHIFT", "LATE", "AWAKE"] },
-  longest_streak: { zh: ["连轴", "常驻", "不断"], en: ["STREAK", "DAILY", "STEADY"] },
+  longest_streak: { zh: ["连轴", "连更", "不断"], en: ["STREAK", "DAILY", "STEADY"] },
   oneturn_vs_deepfocus: { zh: ["深潜", "死磕", "专注"], en: ["DEEP", "FOCUS", "LOOP"] },
   top_project_concentration: { zh: ["主线", "扎根", "深耕"], en: ["CORE", "MAIN", "ROOT"] },
   sprint_vs_pokes: { zh: ["冲刺", "深潜", "切换"], en: ["SPRINT", "FOCUS", "SPLIT"] },
-  sessions_vs_apiequiv: { zh: ["分工", "多端", "精算"], en: ["SPLIT", "STACK", "ROUTED"] },
+  sessions_vs_apiequiv: { zh: ["分工", "多端", "分流"], en: ["SPLIT", "STACK", "ROUTED"] },
   long_autopilot_run: { zh: ["托管", "放手", "长链"], en: ["AUTO", "PILOT", "CHAIN"] },
   skills_installed_vs_used: { zh: ["藏技", "精挑", "轻装"], en: ["CURATE", "SHELF", "LEAN"] },
-  review_pushback_ratio: { zh: ["较真", "复核", "打回"], en: ["AUDIT", "STRICT", "DIFF"] },
-  holiday_peak_latest_night: { zh: ["在岗", "值守", "夜班"], en: ["ONCALL", "OPEN", "LATE"] },
+  review_pushback_ratio: { zh: ["较真", "挑刺", "打回"], en: ["AUDIT", "STRICT", "DIFF"] },
+  holiday_peak_latest_night: { zh: ["亮灯", "夜班", "熬灯"], en: ["NIGHT", "OPEN", "LATE"] },
   night_drift_multiplier: { zh: ["夜班", "守夜", "零点"], en: ["LATE", "DRIFT", "AFTER"] },
-  steady: { zh: ["在岗", "实录", "常驻"], en: ["LOGGED", "ACTIVE", "SHIP"] },
+  steady_daytime_cadence: { zh: ["准点", "日课", "按时"], en: ["DAY", "CLOCK", "STEADY"] },
+  light_quick_lookup: { zh: ["速查", "轻叩", "即问"], en: ["QUICK", "BRIEF", "PING"] },
+  steady: { zh: ["落键", "推进", "开窗"], en: ["SHIP", "BUILD", "ACTIVE"] },
   empty: { zh: ["待启"], en: ["IDLE"] },
 };
 
@@ -569,8 +571,464 @@ export function computeNarrativeInsights(summary) {
     }
   }
 
+  // 15. Regular daytime cadence (for steady non-extreme users without bimodal/late-night spikes)
+  if (
+    hours.length === 24 &&
+    (cov.activeDays || 0) >= 5 &&
+    (rh.lateNightDays || 0) <= 1 &&
+    !insights.some((x) => x.id === "peak_bimodal" || x.id === "night_drift_multiplier")
+  ) {
+    const totalHourTurns = hours.reduce((acc, c) => acc + (Number(c) || 0), 0);
+    const daytimeTurns = hours.slice(8, 20).reduce((acc, c) => acc + (Number(c) || 0), 0);
+    const daytimePct = totalHourTurns > 0 ? Math.round((daytimeTurns / totalHourTurns) * 100) : 0;
+    if (totalHourTurns >= 15 && daytimePct >= 85) {
+      const nonZeroHours = hours.map((c, h) => ({ h, c: Number(c) || 0 })).filter((x) => x.c > 0);
+      const earliestHour = nonZeroHours[0]?.h ?? 9;
+      const latestHour = nonZeroHours[nonZeroHours.length - 1]?.h ?? 18;
+      const peakHr = Number.isFinite(rh.peakHour) ? rh.peakHour : nonZeroHours.sort((a, b) => b.c - a.c)[0]?.h ?? 10;
+      const lateDays = Number(rh.lateNightDays || 0);
+      insights.push({
+        id: "steady_daytime_cadence",
+        card: "cover",
+        signalType: "steady_daytime_cadence",
+        strength: lateDays === 0 && daytimePct >= 95 ? 77 : 71,
+        allowedClaim:
+          "State the share of daytime turns, active clock span, peak hour, and zero/minimal late-night days accurately without inventing drama.",
+        metrics: {
+          daytimePct,
+          lateNightDays: lateDays,
+          activeDays: cov.activeDays || 0,
+          peakHour: peakHr,
+          earliestHour,
+          latestHour,
+          totalHourTurns,
+        },
+        factZh: `${daytimePct}% 的对话落在白天（${fmtHourZh(earliestHour)}至${fmtHourZh(latestHour)}，峰值在${fmtHourZh(peakHr)}），零点后记录${lateDays === 0 ? " 0 天" : `仅 ${lateDays} 天`}`,
+        factEn: `${daytimePct}% of turns landed in daytime hours (${fmtHourEn(earliestHour)} to ${fmtHourEn(latestHour)}, peaking at ${fmtHourEn(peakHr)}), with ${lateDays} late-night days`,
+      });
+    }
+  }
+
+  // 16. Light quick-lookup cadence (small-sample users ~5-35 sessions, brief asks)
+  if (
+    sessions >= 5 &&
+    sessions <= 35 &&
+    !insights.some((x) => x.id === "oneturn_vs_deepfocus")
+  ) {
+    const avgTurnsPerSession = sessions > 0 ? +(userTurns / sessions).toFixed(1) : 0;
+    if (oneShotPct >= 45 || avgTurnsPerSession <= 2.5) {
+      insights.push({
+        id: "light_quick_lookup",
+        card: "cover",
+        signalType: "light_quick_lookup",
+        strength: 75,
+        allowedClaim:
+          "State the modest session count, active days, average turns per session, and 1-turn count accurately without dramatizing or guessing why chats stayed brief.",
+        metrics: {
+          sessions,
+          activeDays: cov.activeDays || 0,
+          userTurns,
+          oneShotSessions: oneShots,
+          oneShotPct,
+          avgTurnsPerSession,
+          totalProjects: pj.totalProjects || 0,
+        },
+        factZh: `${pZh}一共开了 ${fmtInt(sessions)} 个会话（覆盖 ${fmtInt(cov.activeDays || 0)} 天），平均每次 ${avgTurnsPerSession} 轮，其中 ${fmtInt(oneShots)} 次停在第一轮`,
+        factEn: `${fmtInt(sessions)} sessions across ${fmtInt(cov.activeDays || 0)} days ${pEn}, averaging ${avgTurnsPerSession} turns each (${fmtInt(oneShots)} ended after one turn)`,
+      });
+    }
+  }
+
   insights.sort((a, b) => b.strength - a.strength);
   return insights.slice(0, 10);
+}
+
+function computeActiveHourSpan(hourCounts) {
+  if (!Array.isArray(hourCounts) || hourCounts.length !== 24) return null;
+  let earliestHour = null;
+  let latestHour = null;
+  let activeHoursCount = 0;
+  for (let h = 0; h < 24; h++) {
+    if ((Number(hourCounts[h]) || 0) > 0) {
+      if (earliestHour === null) earliestHour = h;
+      latestHour = h;
+      activeHoursCount += 1;
+    }
+  }
+  if (earliestHour === null) return null;
+  return { earliestHour, latestHour, activeHoursCount };
+}
+
+function deriveFallbackSenderDossier(summary) {
+  const harnesses = Array.isArray(summary?.harnesses) ? summary.harnesses : [];
+  if (harnesses.length === 0) return null;
+  const sender = harnesses[0];
+  const cov = summary?.coverage || {};
+  const rh = summary?.rhythm || {};
+  const topProjs = Array.isArray(summary?.projects?.topProjects) ? summary.projects.topProjects : [];
+  const totalSessions = Number(summary?.totals?.sessions || 0);
+  const totalUsd = Number(summary?.tokens?.apiEquivalentUSD || 0);
+
+  const ownLatestNight =
+    rh.latestNight && rh.latestNight.harnessName === sender.name
+      ? {
+          date: rh.latestNight.date || null,
+          time: rh.latestNight.time || null,
+          projectAlias: rh.latestNight.projectAlias || null,
+          turnsInSession: rh.latestNight.turnsInSession || 1,
+        }
+      : null;
+
+  let rivalSplit = null;
+  if (harnesses.length >= 2) {
+    const rivals = harnesses.slice(1);
+    const usdRival = [...rivals]
+      .filter((h) => h.hasTokenData && (h.apiEquivalentUSD || 0) > 0 && totalUsd >= 20)
+      .sort((a, b) => (b.apiEquivalentUSD || 0) - (a.apiEquivalentUSD || 0))
+      .find((h) => {
+        const share = (h.apiEquivalentUSD || 0) / totalUsd;
+        const sessShare = (h.sessions || 0) / Math.max(1, totalSessions || 1);
+        return (
+          (h.apiEquivalentUSD || 0) >= (sender.apiEquivalentUSD || 0) * 1.25 ||
+          (share >= 0.25 && (!sender.hasTokenData || Math.abs(share - sessShare) >= 0.12))
+        );
+      });
+    const sessionRival =
+      !usdRival &&
+      (rivals[0].sessions || 0) >= 3 &&
+      ((sender.sessions || 0) >= (rivals[0].sessions || 1) * 1.5 ||
+        (rivals[0].sessions || 0) >= (sender.sessions || 1) * 1.5 ||
+        (rivals[0].sharePct || 0) >= 15)
+        ? rivals[0]
+        : null;
+    const rival = usdRival || sessionRival;
+    if (rival) {
+      rivalSplit = {
+        rivalName: rival.name,
+        senderSessions: sender.sessions || 0,
+        rivalSessions: rival.sessions || 0,
+        senderUsd: sender.hasTokenData ? +(sender.apiEquivalentUSD || 0).toFixed(2) : null,
+        rivalUsd: rival.hasTokenData ? +(rival.apiEquivalentUSD || 0).toFixed(2) : null,
+        usdSharePct:
+          rival.hasTokenData && totalUsd > 0 && (rival.apiEquivalentUSD || 0) > 0
+            ? Math.round(((rival.apiEquivalentUSD || 0) / totalUsd) * 100)
+            : null,
+      };
+    }
+  }
+
+  return {
+    senderId: sender.id,
+    senderName: sender.name,
+    sessions: sender.sessions || 0,
+    activeDays: sender.activeDays || 0,
+    sharePct: sender.sharePct || 0,
+    toolCalls: sender.toolCalls || 0,
+    firstMetDate: harnesses.length === 1 ? cov.firstDate || null : null,
+    ownPeakDay:
+      harnesses.length === 1 && rh.busiestDay?.date
+        ? {
+            date: rh.busiestDay.date,
+            sessions: rh.busiestDay.sessions || 1,
+            userTurns: rh.busiestDay.userTurns || 0,
+            topProjectAlias: topProjs.length === 1 ? topProjs[0].alias || null : null,
+          }
+        : null,
+    longestSession: null,
+    ownLatestNight,
+    rivalSplit,
+  };
+}
+
+function collectPriorToneSlots(priorNarrative) {
+  const slots = [];
+  if (!priorNarrative || typeof priorNarrative !== "object" || Array.isArray(priorNarrative)) return slots;
+  const seen = new Set();
+  const pushSlot = (obj) => {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj) || seen.has(obj)) return;
+    if (
+      typeof obj.personaTitle === "string" ||
+      typeof obj.title === "string" ||
+      typeof obj.yearKeyword === "string" ||
+      typeof obj.personaSubtitle === "string" ||
+      typeof obj.coverObservation === "string" ||
+      typeof obj.roastSummary === "string"
+    ) {
+      seen.add(obj);
+      slots.push(obj);
+    }
+  };
+  const walkToneMap = (map) => {
+    if (!map || typeof map !== "object" || Array.isArray(map)) return;
+    for (const v of Object.values(map)) pushSlot(v);
+  };
+  if (priorNarrative.i18n && typeof priorNarrative.i18n === "object") {
+    walkToneMap(priorNarrative.i18n.zh);
+    walkToneMap(priorNarrative.i18n.en);
+  }
+  walkToneMap(priorNarrative.zh);
+  walkToneMap(priorNarrative.en);
+  walkToneMap(priorNarrative.tones);
+  walkToneMap(priorNarrative);
+  pushSlot(priorNarrative);
+  return slots;
+}
+
+function hasNumInText(text, n) {
+  if (n === null || n === undefined || !Number.isFinite(Number(n))) return false;
+  const raw = String(n);
+  const fmt = fmtInt(n);
+  const escRaw = escapeRe(raw);
+  const escFmt = escapeRe(fmt);
+  const pat = escRaw === escFmt ? escRaw : `(?:${escRaw}|${escFmt})`;
+  return new RegExp(`(?:^|[^\\d])${pat}(?![\\d])`).test(text);
+}
+
+function hasHourInText(text, h) {
+  if (!Number.isFinite(Number(h))) return false;
+  const hr = ((Number(h) % 24) + 24) % 24;
+  const hr12 = hr === 0 ? 12 : hr > 12 ? hr - 12 : hr;
+  const candidates = [String(hr), String(hr).padStart(2, "0"), String(hr12)];
+  const pat = candidates.map(escapeRe).join("|");
+  return new RegExp(`(?:${pat})\\s*(?::\\d{2}|点|时|a\\.m\\.|p\\.m\\.|am|pm)|${hr === 0 ? "零点|凌晨|midnight" : "$^"}`, "i").test(text);
+}
+
+function detectUsedAngles(coverText, slots, evidence) {
+  const angles = new Set();
+  for (const s of slots) {
+    for (const k of ["coverAngle", "angleId", "evidenceId"]) {
+      if (typeof s[k] === "string" && s[k].trim()) angles.add(s[k].trim());
+    }
+  }
+  if (!coverText) return [...angles];
+  const lower = coverText.toLowerCase();
+  for (const ev of evidence || []) {
+    const m = ev.metrics || {};
+    let matched = false;
+    switch (ev.id) {
+      case "sessions_vs_apiequiv":
+        matched =
+          Boolean(m.sessionLeader && m.usdLeader && lower.includes(String(m.sessionLeader).toLowerCase()) && lower.includes(String(m.usdLeader).toLowerCase())) ||
+          Boolean(m.usdLeaderSharePct && hasNumInText(coverText, m.usdLeaderSharePct) && m.usdLeader && lower.includes(String(m.usdLeader).toLowerCase()));
+        break;
+      case "burst_token_burner":
+        matched = Boolean(m.tokenLeader && lower.includes(String(m.tokenLeader).toLowerCase()) && hasNumInText(coverText, m.tokenLeaderSharePct));
+        break;
+      case "tokens_vs_turns_split":
+        matched = Boolean(m.tokenModel && m.turnModel && lower.includes(String(m.tokenModel).toLowerCase()) && lower.includes(String(m.turnModel).toLowerCase()));
+        break;
+      case "oneturn_vs_deepfocus":
+        matched =
+          (hasNumInText(coverText, m.oneShotSessions) || hasNumInText(coverText, m.oneShotPct) || /单轮|一句|第二轮|one-?turn|single-?turn|one prompt/i.test(coverText)) &&
+          Boolean((m.topProjectAlias && coverText.includes(m.topProjectAlias)) || hasNumInText(coverText, m.topProjectTurns));
+        break;
+      case "sprint_vs_pokes":
+        matched = Boolean(m.sprintAlias && m.pokeAlias && coverText.includes(m.sprintAlias) && coverText.includes(m.pokeAlias));
+        break;
+      case "top_project_concentration":
+        matched = Boolean(m.topProjectAlias && coverText.includes(m.topProjectAlias) && (hasNumInText(coverText, m.sharePct) || hasNumInText(coverText, m.topProjectTurns)));
+        break;
+      case "peak_bimodal":
+        matched = (hasHourInText(coverText, m.dayHour) && hasHourInText(coverText, m.nightHour)) || /两班|双峰|two shifts|two peaks/i.test(coverText);
+        break;
+      case "night_drift_multiplier":
+        matched = Boolean(m.ratio && coverText.includes(String(m.ratio)));
+        break;
+      case "holiday_peak_latest_night":
+        matched =
+          Boolean(m.latestTime && coverText.includes(m.latestTime)) ||
+          Boolean(m.busiestHolidayZh && coverText.includes(m.busiestHolidayZh)) ||
+          Boolean(m.busiestHolidayEn && lower.includes(String(m.busiestHolidayEn).toLowerCase()));
+        break;
+      case "longest_streak":
+        matched = Boolean(m.days && hasNumInText(coverText, m.days) && /连|streak|straight|consecutive/i.test(coverText));
+        break;
+      case "long_autopilot_run":
+        matched = Boolean(m.maxSteps && hasNumInText(coverText, m.maxSteps) && /步|steps?|chain|连跑|自动/i.test(coverText));
+        break;
+      case "skills_installed_vs_used":
+        matched = hasNumInText(coverText, m.installed) && hasNumInText(coverText, m.used);
+        break;
+      case "review_pushback_ratio":
+        matched = hasNumInText(coverText, m.polite) && hasNumInText(coverText, m.frustrated);
+        break;
+      case "weekend_cadence":
+        matched = Boolean(m.weekendDays && hasNumInText(coverText, m.weekendDays) && /周末|weekend/i.test(coverText));
+        break;
+      case "steady_daytime_cadence":
+        matched =
+          (hasNumInText(coverText, m.daytimePct) && /白天|日间|daytime/i.test(coverText)) ||
+          (/白天|日间|朝九|daytime/i.test(coverText) && /零点|熬夜|夜|midnight|late-?night/i.test(coverText));
+        break;
+      case "light_quick_lookup":
+        matched = Boolean((hasNumInText(coverText, m.oneShotSessions) || coverText.includes(String(m.avgTurnsPerSession))) && /会话|速查|一轮|sessions?|turns?/i.test(coverText));
+        break;
+      case "single_agent_focus":
+        matched = Boolean(m.leadName && lower.includes(String(m.leadName).toLowerCase()) && (m.harnessCount === 1 || hasNumInText(coverText, m.sharePct)));
+        break;
+      default:
+        break;
+    }
+    if (matched) angles.add(ev.id);
+  }
+  return [...angles];
+}
+
+function extractRewriteBlacklist(priorNarrative, evidence) {
+  const slots = collectPriorToneSlots(priorNarrative);
+  const usedTitles = [];
+  const usedKeywords = [];
+  const coverTexts = [];
+  for (const s of slots) {
+    const t = unwrapTextField(s.personaTitle) || unwrapTextField(s.title);
+    if (t && !usedTitles.includes(t)) usedTitles.push(t);
+    const kw = unwrapTextField(s.yearKeyword);
+    if (kw && !usedKeywords.includes(kw)) usedKeywords.push(kw);
+    const sub = unwrapTextField(s.personaSubtitle) || unwrapTextField(s.subtitle);
+    const obs = unwrapTextField(s.coverObservation ?? s.roastSummary);
+    coverTexts.push([t, sub, obs].filter(Boolean).join(" "));
+  }
+  const usedAngles = detectUsedAngles(coverTexts.join("\n"), slots, evidence);
+  return { usedTitles, usedKeywords, usedAngles };
+}
+
+/**
+ * Projects a compact (~2-3KB) strictly whitelisted narrative-input view for Agent copywriting.
+ * Strips all pre-written prose & anchors (factZh/factEn, sbti, suggestedYearKeywords, notableDays prose,
+ * eval diagnostics, mood.topTopics labels, and noisy quirks like bugPanicCount).
+ */
+export function buildNarrativeInput(summary, { priorNarrative = null } = {}) {
+  const p = summary?.period || {};
+  const tot = summary?.totals || {};
+  const tk = summary?.tokens || {};
+  const cov = summary?.coverage || {};
+  const rh = summary?.rhythm || {};
+  const fm = summary?.foreman || {};
+  const pj = summary?.projects || {};
+  const sk = summary?.skills || {};
+  const md = summary?.mood || {};
+  const hol = summary?.holidays || {};
+  const qk = summary?.quirks || {};
+
+  const harnesses = (Array.isArray(summary?.harnesses) ? summary.harnesses : []).map((h) => ({
+    id: h.id,
+    name: h.name,
+    sessions: Number(h.sessions || 0),
+    activeDays: Number(h.activeDays || 0),
+    userTurns: Number(h.userTurns || 0),
+    sharePct: Number(h.sharePct || 0),
+    apiEquivalentUSD: +(Number(h.apiEquivalentUSD || 0)).toFixed(2),
+    hasTokenData: Boolean(h.hasTokenData),
+  }));
+
+  const models = (Array.isArray(summary?.models) ? summary.models : []).slice(0, 3).map((m) => ({
+    model: m.model,
+    provider: m.provider,
+    billableNewTokens: Number(m.billableNewTokens || 0),
+    turns: Number(m.turns || 0),
+    sharePct: Number(m.sharePct || 0),
+    apiEquivalentUSD: +(Number(m.apiEquivalentUSD || 0)).toFixed(2),
+  }));
+
+  const rawInsights =
+    Array.isArray(summary?.insights) && summary.insights.length > 0
+      ? summary.insights
+      : computeNarrativeInsights(summary);
+
+  const evidence = rawInsights.map((ins) => ({
+    id: ins.id,
+    card: ins.card,
+    signalType: ins.signalType,
+    strength: ins.strength,
+    allowedClaim: ins.allowedClaim,
+    metrics: ins.metrics ? structuredClone(ins.metrics) : {},
+  }));
+
+  const senderDossier =
+    summary?.senderDossier && typeof summary.senderDossier === "object"
+      ? structuredClone(summary.senderDossier)
+      : deriveFallbackSenderDossier(summary);
+
+  const activeHourSpan = computeActiveHourSpan(rh.hourCounts);
+  const sessions = Number(tot.sessions || 0);
+
+  const projected = {
+    period: {
+      mode: p.mode || "year",
+      displayKey: p.displayKey || summary?.year || String(new Date().getFullYear()),
+      fromDate: p.fromDate || null,
+      toDate: p.toDate || null,
+      days: p.days || null,
+      labelZh: p.labelZh || "",
+      labelEn: p.labelEn || "",
+      fileSlug: p.fileSlug || "",
+    },
+    totals: {
+      sessions,
+      userTurns: Number(tot.userTurns || 0),
+      assistantTurns: Number(tot.assistantTurns || 0),
+      estimatedActiveHours: Number(tot.estimatedActiveHours || 0),
+      toolCalls: Number(tot.toolCalls || 0),
+      maxConsecutiveTools: Number(tot.maxConsecutiveTools || fm.maxConsecutiveTools || 0),
+      maxConsecutiveHarness: fm.maxConsecutiveHarness || null,
+      uniqueProjects: Number(tot.uniqueProjects || pj.totalProjects || 0),
+      billableNewTokens: Number(tk.billableNewTokens || 0),
+      apiEquivalentUSD: +(Number(tk.apiEquivalentUSD || 0)).toFixed(2),
+    },
+    coverage: {
+      firstDate: cov.firstDate || null,
+      lastDate: cov.lastDate || null,
+      activeDays: Number(cov.activeDays || 0),
+      spanDays: Number(cov.spanDays || 0),
+      activeHarnessCount: harnesses.length,
+      tokenCoveredHarnesses: Array.isArray(cov.tokenCoveredHarnesses) ? [...cov.tokenCoveredHarnesses] : [],
+      ...(sessions === 0 ? { detectedHarnessCount: (cov.detectedHarnesses || []).length } : {}),
+      ...(cov.deviceCount > 1 ? { deviceCount: cov.deviceCount, deviceLabels: [...(cov.deviceLabels || [])] } : {}),
+    },
+    harnesses,
+    models,
+    rhythm: {
+      peakHour: Number.isFinite(rh.peakHour) ? rh.peakHour : null,
+      activeHourSpan,
+      lateNightDays: Number(rh.lateNightDays || 0),
+      longestStreakDays: Number(rh.longestStreakDays || 0),
+      streakStart: rh.longestStreakStart || null,
+      streakEnd: rh.longestStreakEnd || null,
+      weekendDays: Number(hol.weekendDays || 0),
+      weekendRatioPct: Number(hol.weekendRatioPct || 0),
+    },
+    projects: {
+      totalProjects: Number(pj.totalProjects || 0),
+      oneShotSessions: Number(pj.oneShotSessions || 0),
+      topProjects: (Array.isArray(pj.topProjects) ? pj.topProjects : []).slice(0, 3).map((pr) => ({
+        alias: pr.alias,
+        sessions: Number(pr.sessions || 0),
+        userTurns: Number(pr.userTurns || 0),
+        activeDays: Number(pr.activeDays || 0),
+      })),
+    },
+    skills: {
+      installedCount: Number(sk.installedCount || 0),
+      usedCount: Number(sk.usedCount || 0),
+      totalInvocations: Number(sk.totalInvocations || 0),
+    },
+    mood: {
+      avgPromptChars: Number(md.avgPromptChars || 0),
+      politeCount: Number(md.politeCount || 0),
+      frustratedCount: Number(md.frustratedCount || 0),
+    },
+    quirks: {
+      continueCount: Number(qk.continueCount || 0),
+    },
+    senderDossier,
+    evidence,
+  };
+
+  if (priorNarrative && typeof priorNarrative === "object") {
+    projected.rewriteBlacklist = extractRewriteBlacklist(priorNarrative, evidence);
+  }
+
+  return projected;
 }
 
 export function buildNarrativeBank(summary, insights = null) {
@@ -627,6 +1085,8 @@ const DEADPAN_PRIORITY_IDS = new Set([
   "skills_installed_vs_used",
   "sessions_vs_apiequiv",
   "peak_bimodal",
+  "steady_daytime_cadence",
+  "light_quick_lookup",
 ]);
 
 function buildFallbackCover(tone, lang, summary, insights) {
@@ -644,6 +1104,8 @@ function buildFallbackCover(tone, lang, summary, insights) {
   const rankedInsights = [...(Array.isArray(insights) ? insights : [])].sort((a, b) => (b.strength || 0) - (a.strength || 0));
   const streakIns = pickInsight(rankedInsights, ["longest_streak"]);
   const drift = pickInsight(rankedInsights, ["night_drift_multiplier"]);
+  const daytimeIns = pickInsight(rankedInsights, ["steady_daytime_cadence"]);
+  const lightIns = pickInsight(rankedInsights, ["light_quick_lookup"]);
   const deadpanMatch = rankedInsights.find(
     (ins) =>
       DEADPAN_PRIORITY_IDS.has(ins.id) &&
@@ -652,7 +1114,7 @@ function buildFallbackCover(tone, lang, summary, insights) {
 
   const topSignal = rankedInsights[0]?.signalType || "steady";
   const kwPool = YEAR_KEYWORD_POOLS[topSignal] || YEAR_KEYWORD_POOLS.steady;
-  const keyword = (isEn ? kwPool.en : kwPool.zh)[tone === "deadpan" ? 0 : tone === "fieldnotes" ? 1 : 2] || (isEn ? "LOGGED" : "在岗");
+  const keyword = (isEn ? kwPool.en : kwPool.zh)[tone === "deadpan" ? 0 : tone === "fieldnotes" ? 1 : 2] || (isEn ? "SHIP" : "落键");
 
   const activeDays = fmtInt(cov.activeDays);
   const sessions = fmtInt(tot.sessions);
@@ -676,7 +1138,7 @@ function buildFallbackCover(tone, lang, summary, insights) {
     if (tone === "deadpan") {
       if (deadpanMatch?.id === "oneturn_vs_deepfocus") {
         return {
-          title: "短会话与主线并行之人",
+          title: "一句散场，主线深蹲",
           badge: "SELECTIVE FOCUS",
           subtitle: `你开了 ${sessions} 个会话，其中 ${fmtInt(deadpanMatch.metrics.oneShotSessions)} 个没有第二轮`,
           keyword,
@@ -685,16 +1147,16 @@ function buildFallbackCover(tone, lang, summary, insights) {
       }
       if (deadpanMatch?.id === "skills_installed_vs_used") {
         return {
-          title: "满架技能只翻几本之人",
+          title: "满架技能，常翻几本",
           badge: "SKILL ARCHIVE",
           subtitle: `你装了 ${fmtInt(sk.installedCount)} 个技能，实际只叫出来 ${fmtInt(sk.usedCount)} 个`,
           keyword,
-          body: `本机一共装了 ${fmtInt(sk.installedCount)} 个技能，${pZh}真正叫出来干活的只有 ${fmtInt(sk.usedCount)} 个，剩下 ${fmtInt(deadpanMatch.metrics.unused)} 个基本一直在架子上吃灰。`,
+          body: `本机一共装了 ${fmtInt(sk.installedCount)} 个技能，${pZh}真正叫出来干活的只有 ${fmtInt(sk.usedCount)} 个，剩下 ${fmtInt(deadpanMatch.metrics.unused)} 个一直留在架子上。`,
         };
       }
       if (deadpanMatch?.id === "sessions_vs_apiequiv") {
         return {
-          title: "把活和账分得很清之人",
+          title: "杂活一端，算力另算",
           badge: "SPLIT STACK",
           subtitle: `你用 ${hCount} 款本机工具，常找的和最贵的不是同一个`,
           keyword,
@@ -703,15 +1165,33 @@ function buildFallbackCover(tone, lang, summary, insights) {
       }
       if (deadpanMatch?.id === "peak_bimodal") {
         return {
-          title: "日夜两班倒之人",
+          title: "白昼起笔，深夜返场",
           badge: "TWO PEAKS",
           subtitle: `你活跃了 ${activeDays} 天，${fmtHourZh(deadpanMatch.metrics.dayHour)}和${fmtHourZh(deadpanMatch.metrics.nightHour)}各有一波高峰`,
           keyword,
           body: `${pZh}你的全天节奏很固定，${fmtHourZh(deadpanMatch.metrics.dayHour)}和${fmtHourZh(deadpanMatch.metrics.nightHour)}各有一个明显高峰，像给自己排了两班倒。`,
         };
       }
+      if (deadpanMatch?.id === "light_quick_lookup") {
+        return {
+          title: "推门速问，答完即走",
+          badge: "QUICK LOOKUP",
+          subtitle: `${pZh}一共开了 ${sessions} 个会话，平均每次 ${deadpanMatch.metrics.avgTurnsPerSession} 轮`,
+          keyword,
+          body: `${pZh}你在 ${activeDays} 天里开了 ${sessions} 个会话，其中 ${fmtInt(deadpanMatch.metrics.oneShotSessions)} 次没有第二轮用户输入，问完就走从不寒暄。`,
+        };
+      }
+      if (deadpanMatch?.id === "steady_daytime_cadence") {
+        return {
+          title: "白天落键，零点停手",
+          badge: "DAYTIME CLOCK",
+          subtitle: `${deadpanMatch.metrics.daytimePct}% 的对话落在白天，零点后仅 ${deadpanMatch.metrics.lateNightDays} 天`,
+          keyword,
+          body: `${pZh}你在 ${activeDays} 天里把节奏稳稳留在白天，峰值出现在${fmtHourZh(deadpanMatch.metrics.peakHour)}，几乎不给熬夜留记录。`,
+        };
+      }
       return {
-        title: `在终端蹲了 ${activeDays} 天之人`,
+        title: "常开终端，稳步推进",
         badge: "REGULAR USER",
         subtitle: `你用 ${hCount} 款本机工具，一共开了 ${sessions} 个会话`,
         keyword,
@@ -722,7 +1202,7 @@ function buildFallbackCover(tone, lang, summary, insights) {
     if (tone === "fieldnotes") {
       if (streakIns) {
         return {
-          title: `连跑 ${fmtInt(streak)} 天不断档之人`,
+          title: "连日开窗，步履未断",
           badge: `${streak}-DAY RUN`,
           subtitle: `你${pZh}一共活跃 ${activeDays} 天，最长连着 ${fmtInt(streak)} 天没停`,
           keyword,
@@ -731,15 +1211,33 @@ function buildFallbackCover(tone, lang, summary, insights) {
       }
       if (hasFocusedTopProj) {
         return {
-          title: "守着主线慢慢磨之人",
+          title: "盯紧主线，逐轮打磨",
           badge: "DEEP WORK",
           subtitle: `你${pZh}碰过 ${fmtInt(pj.totalProjects)} 个项目，${topProj.alias} 单独跟了 ${fmtInt(topProj.activeDays)} 天`,
           keyword,
           body: `${pZh}你在 ${hCount} 款工具里活跃了 ${activeDays} 天，共触及 ${fmtInt(pj.totalProjects)} 个项目，其中 ${topProj.alias} 投入了 ${fmtInt(topProj.userTurns)} 轮、覆盖 ${fmtInt(topProj.activeDays)} 天。`,
         };
       }
+      if (daytimeIns) {
+        return {
+          title: "白昼落键，作息分明",
+          badge: "DAYTIME CADENCE",
+          subtitle: `${daytimeIns.metrics.daytimePct}% 的提问留在日间，峰值在${fmtHourZh(daytimeIns.metrics.peakHour)}`,
+          keyword,
+          body: `${pZh}你在 ${activeDays} 天里一共开了 ${sessions} 个会话，几乎全部落在${fmtHourZh(daytimeIns.metrics.earliestHour)}到${fmtHourZh(daytimeIns.metrics.latestHour)}之间，节奏清晰克制。`,
+        };
+      }
+      if (lightIns) {
+        return {
+          title: "轻叩窗口，即问即答",
+          badge: "LIGHT CADENCE",
+          subtitle: `${pZh}活跃 ${activeDays} 天，共开了 ${sessions} 次简短会话`,
+          keyword,
+          body: `${pZh}你平均每次会话聊 ${lightIns.metrics.avgTurnsPerSession} 轮，有 ${fmtInt(lightIns.metrics.oneShotSessions)} 次没有第二轮用户输入，需要时才把 ${leadName} 叫出来。`,
+        };
+      }
       return {
-        title: "在工作台细水长流之人",
+        title: "按日落键，细水长流",
         badge: "FIELD NOTES",
         subtitle: `你${pZh}活跃 ${activeDays} 天，和 ${hCount} 款本机工具并肩干活`,
         keyword,
@@ -751,7 +1249,7 @@ function buildFallbackCover(tone, lang, summary, insights) {
     const span = cov.firstDate && cov.lastDate ? `${cov.firstDate.replace(/-/g, ".")} 至 ${cov.lastDate.replace(/-/g, ".")}` : (summary.period?.labelZh || pZh);
     const tokPart = (tk.billableNewTokens || 0) > 0 ? `，消耗词元 ${tokStr}（按 API 价折算 ${usdStr}）` : "";
     return {
-      title: `${summary.period?.labelZh || pZh}使用实录`,
+      title: `${summary.period?.labelZh || pZh}协作切片`,
       badge: maxSteps >= 50 ? `MAX ${maxSteps} STEPS` : `${activeDays} ACTIVE DAYS`,
       subtitle: `你跨 ${hCount} 款本机工具活跃 ${activeDays} 天 · 共 ${sessions} 会话`,
       keyword,
@@ -797,6 +1295,24 @@ function buildFallbackCover(tone, lang, summary, insights) {
         body: `Across ${activeDays} active days ${pEn}, your two busiest hours landed at ${fmtHourEn(deadpanMatch.metrics.dayHour)} (${fmtInt(deadpanMatch.metrics.dayTurns)} turns) and ${fmtHourEn(deadpanMatch.metrics.nightHour)} (${fmtInt(deadpanMatch.metrics.nightTurns)} turns).`,
       };
     }
+    if (deadpanMatch?.id === "light_quick_lookup") {
+      return {
+        title: "Ask Once, Leave Clean",
+        badge: "QUICK LOOKUP",
+        subtitle: `${sessions} sessions ${pEn}, averaging ${deadpanMatch.metrics.avgTurnsPerSession} turns each`,
+        keyword,
+        body: `Across ${activeDays} active days ${pEn}, ${fmtInt(deadpanMatch.metrics.oneShotSessions)} of ${sessions} sessions ended after one turn. Brief visits, zero small talk.`,
+      };
+    }
+    if (deadpanMatch?.id === "steady_daytime_cadence") {
+      return {
+        title: "Daylight Hours, Clean Cutoff",
+        badge: "DAYTIME CLOCK",
+        subtitle: `${deadpanMatch.metrics.daytimePct}% of turns landed in daylight, ${deadpanMatch.metrics.lateNightDays} late nights`,
+        keyword,
+        body: `Across ${activeDays} active days ${pEn}, you peaked around ${fmtHourEn(deadpanMatch.metrics.peakHour)} and kept the terminal closed after midnight.`,
+      };
+    }
     if (drift) {
       return {
         title: "Daytime Specs, Midnight Edits",
@@ -807,7 +1323,7 @@ function buildFallbackCover(tone, lang, summary, insights) {
       };
     }
     return {
-      title: `${activeDays} Days in the Terminal`,
+      title: "Steady Desk, Clean Runs",
       badge: "REGULAR",
       subtitle: `${sessions} sessions across ${hCount} local agents`,
       keyword,
@@ -818,9 +1334,9 @@ function buildFallbackCover(tone, lang, summary, insights) {
   if (tone === "fieldnotes") {
     if (streakIns) {
       return {
-        title: `${fmtInt(streak)} Straight Days`,
+        title: "Daily Windows, Unbroken Run",
         badge: `${streak}-DAY STREAK`,
-        subtitle: `${activeDays} active days ${pEn}`,
+        subtitle: `${activeDays} active days ${pEn}, up to ${fmtInt(streak)} days straight`,
         keyword,
         body: `From ${fmtDateShort(streakIns.metrics.start, "en")} to ${fmtDateShort(streakIns.metrics.end, "en")}, you opened a local agent every day for ${fmtInt(streak)} days straight. ${topProj ? `${topProj.alias} took the bulk of that focus with ${fmtInt(topProj.userTurns)} turns.` : `You wrapped ${sessions} sessions in total.`}`,
       };
@@ -834,8 +1350,26 @@ function buildFallbackCover(tone, lang, summary, insights) {
         body: `You logged ${activeDays} active days across ${hCount} local agents and ${fmtInt(pj.totalProjects)} repos ${pEn}. ${topProj.alias} took ${fmtInt(topProj.userTurns)} turns across ${fmtInt(topProj.activeDays)} days.`,
       };
     }
+    if (daytimeIns) {
+      return {
+        title: "Daytime Rhythm, Clean Stop",
+        badge: "DAYTIME CADENCE",
+        subtitle: `${daytimeIns.metrics.daytimePct}% of turns fell between ${fmtHourEn(daytimeIns.metrics.earliestHour)} and ${fmtHourEn(daytimeIns.metrics.latestHour)}`,
+        keyword,
+        body: `Across ${activeDays} active days ${pEn}, you logged ${sessions} sessions peaking at ${fmtHourEn(daytimeIns.metrics.peakHour)} with almost no after-midnight chatter.`,
+      };
+    }
+    if (lightIns) {
+      return {
+        title: "Brief Visits, Direct Asks",
+        badge: "LIGHT CADENCE",
+        subtitle: `${sessions} light sessions over ${activeDays} days ${pEn}`,
+        keyword,
+        body: `You averaged ${lightIns.metrics.avgTurnsPerSession} turns per session ${pEn}, with ${fmtInt(lightIns.metrics.oneShotSessions)} stopping after one turn when ${leadName} was on call.`,
+      };
+    }
     return {
-      title: "Local Agent Field Notes",
+      title: "Steady Cadence at the Desk",
       badge: "FIELD NOTES",
       subtitle: `${activeDays} active days · ${hCount} local agents`,
       keyword,
@@ -847,7 +1381,7 @@ function buildFallbackCover(tone, lang, summary, insights) {
   const span = cov.firstDate && cov.lastDate ? `${cov.firstDate} to ${cov.lastDate}` : (summary.period?.labelEn || pEn);
   const tokPart = (tk.billableNewTokens || 0) > 0 ? ` New tokens: ${tokStr} (${usdStr} at API rates).` : "";
   return {
-    title: `${summary.period?.labelEn || "Activity"} Log`,
+    title: `${summary.period?.labelEn || "Activity"} Snapshot`,
     badge: maxSteps >= 50 ? `MAX ${maxSteps} STEPS` : `${activeDays} ACTIVE DAYS`,
     subtitle: `${hCount} agents · ${activeDays} active days · ${sessions} sessions`,
     keyword,
@@ -873,6 +1407,12 @@ function buildFallbackLetter(tone, lang, summary) {
   const senderName = sender.name;
   const senderSessions = fmtInt(sender.sessions ?? 0);
   const senderDays = fmtInt(sender.activeDays ?? 0);
+  const dossier =
+    summary?.senderDossier &&
+    summary.senderDossier.senderId === sender.id &&
+    Number(summary.senderDossier.sessions || 0) === Number(sender.sessions || 0)
+      ? summary.senderDossier
+      : null;
   const maxSteps = Number(summary.foreman?.maxConsecutiveTools || 0);
   const maxStepsHarness = String(summary.foreman?.maxConsecutiveHarness || "").trim();
   const senderRanMax = Boolean(
@@ -880,8 +1420,8 @@ function buildFallbackLetter(tone, lang, summary) {
       maxStepsHarness &&
       maxStepsHarness.toLowerCase() === String(senderName || "").trim().toLowerCase()
   );
-  const latest = summary.rhythm?.latestNight || null;
-  const senderHadLatest = Boolean(latest && latest.harnessName === senderName);
+  const latest = dossier ? dossier.ownLatestNight : summary.rhythm?.latestNight || null;
+  const senderHadLatest = Boolean(latest && (dossier ? true : latest.harnessName === senderName));
   const avgChars = Number(summary.mood?.avgPromptChars || 0);
   const topProj = summary.projects?.topProjects?.[0] || null;
   const senderHasUsd = Boolean(sender.hasTokenData && (sender.apiEquivalentUSD || 0) > 0);
@@ -1151,11 +1691,24 @@ export function buildControlledDefaultNarrative(summary) {
 /* ------------------------------------------------------------------ */
 
 const EN_SALUTATION_PREFIX_RE = /^(?:dear\s+(?:carbon(?:\s+based)?\s+partner|carbon\s+buddy|builder|human|partner|friend)|eoy\s+velocity\s+memo|urgent\s+dispatch)\b[\s,:：—–-]*/i;
+const DUP_PROJECT_NOUN_ZH_RE = /(\bProject\s+#(?:[A-Z]|\d+))\s*(?:项目|仓库|代码库|工程)/g;
+const DUP_PROJECT_NOUN_EN_RE = /(\bProject\s+#(?:[A-Z]|\d+))\s+(?:project|repo|repository)\b/gi;
 
 function sanitizeTextInPlace(raw, lang, tone) {
   let s = String(raw || "").replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim();
   const original = s;
-  if (!s) return { text: "", changed: false };
+  if (!s) return { text: "", changed: false, dedupedProjectNoun: false };
+
+  // 0. Strip redundant noun suffixes immediately after Project #X so privacy replacements
+  //    ("头号项目" / "your main repo") never collide into "头号项目项目" / "your main repo repo"
+  const beforeNoun = s;
+  s = s
+    .replace(DUP_PROJECT_NOUN_ZH_RE, (match, alias, offset, full) => {
+      const after = full.slice(offset + match.length);
+      return /^[\u4E00-\u9FFF]/.test(after) ? `${alias} ` : alias;
+    })
+    .replace(DUP_PROJECT_NOUN_EN_RE, "$1");
+  const dedupedProjectNoun = s !== beforeNoun;
 
   // 1. Replace em-dashes / en-dashes used as clause dividers with natural commas
   if (lang === "zh") {
@@ -1171,10 +1724,10 @@ function sanitizeTextInPlace(raw, lang, tone) {
     s = s.replace(/！{2,}/g, "！").replace(/!{2,}/g, "!");
   }
 
-  // Clean accidental double commas/spaces from dash replacement
+  // Clean accidental double commas/spaces from replacements
   s = s.replace(/，{2,}/g, "，").replace(/,\s*,/g, ",").replace(/\s+([,.;!?，。！？])/g, "$1").trim();
 
-  return { text: s, changed: s !== original };
+  return { text: s, changed: s !== original, dedupedProjectNoun };
 }
 
 function unwrapTextField(val) {
@@ -1322,12 +1875,20 @@ export function lintAndNormalizeNarrative(rawNarrative, summary) {
         fixes.push({ lang, tone, slot: "yearKeyword", reason: "invalid_keyword_geometry", replacedWith: fb.yearKeyword });
       }
 
-      // 2. personaTitle: preserve Agent text, sanitize punctuation in-place
+      // 2. personaTitle: preserve Agent text, sanitize punctuation & duplicate project nouns in-place
       const rawTitle = unwrapTextField(src.personaTitle) || unwrapTextField(src.title);
       if (rawTitle) {
         const res = sanitizeTextInPlace(rawTitle, lang, tone);
         cleaned.personaTitle = res.text || fb.personaTitle;
-        if (res.changed) fixes.push({ lang, tone, slot: "personaTitle", reason: "sanitized_punctuation", replacedWith: "cleaned_in_place" });
+        if (res.changed) {
+          fixes.push({
+            lang,
+            tone,
+            slot: "personaTitle",
+            reason: res.dedupedProjectNoun ? "deduped_project_noun" : "sanitized_punctuation",
+            replacedWith: "cleaned_in_place",
+          });
+        }
       }
 
       // 3. personaBadge: preserve Agent badge if provided
@@ -1336,12 +1897,20 @@ export function lintAndNormalizeNarrative(rawNarrative, summary) {
         cleaned.personaBadge = rawBadge.toUpperCase().slice(0, 28);
       }
 
-      // 4. personaSubtitle: preserve Agent text, sanitize punctuation in-place
+      // 4. personaSubtitle: preserve Agent text, sanitize punctuation & duplicate project nouns in-place
       const rawSub = unwrapTextField(src.personaSubtitle) || unwrapTextField(src.subtitle);
       if (rawSub) {
         const res = sanitizeTextInPlace(rawSub, lang, tone);
         cleaned.personaSubtitle = res.text || fb.personaSubtitle;
-        if (res.changed) fixes.push({ lang, tone, slot: "personaSubtitle", reason: "sanitized_punctuation", replacedWith: "cleaned_in_place" });
+        if (res.changed) {
+          fixes.push({
+            lang,
+            tone,
+            slot: "personaSubtitle",
+            reason: res.dedupedProjectNoun ? "deduped_project_noun" : "sanitized_punctuation",
+            replacedWith: "cleaned_in_place",
+          });
+        }
       }
 
       // 5. coverObservation / roastSummary: preserve Agent prose, sanitize in-place
@@ -1349,7 +1918,15 @@ export function lintAndNormalizeNarrative(rawNarrative, summary) {
       if (rawObs) {
         const res = sanitizeTextInPlace(rawObs, lang, tone);
         cleaned.roastSummary = res.text || fb.roastSummary;
-        if (res.changed) fixes.push({ lang, tone, slot: "coverObservation", reason: "sanitized_punctuation", replacedWith: "cleaned_in_place" });
+        if (res.changed) {
+          fixes.push({
+            lang,
+            tone,
+            slot: "coverObservation",
+            reason: res.dedupedProjectNoun ? "deduped_project_noun" : "sanitized_punctuation",
+            replacedWith: "cleaned_in_place",
+          });
+        }
       }
 
       // 6. closingNote / letter: strip EN legacy salutation in-place, guard only hard factual misattribution
@@ -1366,7 +1943,15 @@ export function lintAndNormalizeNarrative(rawNarrative, summary) {
           fixes.push({ lang, tone, slot: "closingNote", reason: attrErr, replacedWith: "fallback" });
         } else if (res.text) {
           cleaned.letter = res.text;
-          if (res.changed) fixes.push({ lang, tone, slot: "closingNote", reason: "sanitized_punctuation", replacedWith: "cleaned_in_place" });
+          if (res.changed) {
+            fixes.push({
+              lang,
+              tone,
+              slot: "closingNote",
+              reason: res.dedupedProjectNoun ? "deduped_project_noun" : "sanitized_punctuation",
+              replacedWith: "cleaned_in_place",
+            });
+          }
         }
       }
 

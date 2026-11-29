@@ -5,7 +5,7 @@ description: >-
   calendar years, rolling windows (30/90d), custom ranges, all-time history, 10s copy rewrite,
   multi-machine redacted .sbw.json export/merge, and Layer-0 Agent Checkup pulse. Read-only local
   scan across 28 local-first Agent Harnesses; drafts 3 voices (fieldnotes / telemetry / deadpan)
-  from redacted summary.json into an offline HTML report with 9 cards, 16+4 SBTI & 4 hidden
+  from redacted narrative-input.json into an offline HTML report with 9 cards, 16+4 SBTI & 4 hidden
   blind-box personas, 5 art themes, 8 CC-BY studio BGM tracks, 30fps live-preview story video,
   ZH/EN toggle, 3-mode privacy, and 3:4/9:16/16:9/58mm PNG exports.
 ---
@@ -25,7 +25,7 @@ Before running the CLI, check `node -v`. If Node.js is missing or `< 18.18`:
 
 1. **NEVER read raw conversation logs, credentials, `local-labels.json`, OR `.sbw.json` files directly** (`~/.claude/projects`, `~/.codex/sessions`, `~/.dsh/sessions`, `~/.hermes/state.db`, `~/.workbuddy/workbuddy.db`, `state.vscdb`, `auth.json`, `.env`, `$HOME/.silicon-buddy-wrapped/**/local-labels.json`, `*.sbw.json`). Always delegate scanning, exporting, and merging to `<SKILL_DIR>/bin/cli.mjs`.
 2. **Dry-run first, scan only after user consent**: Before scanning the current machine, run `--dry-run` first to show detected local tools and sizes. In interactive chats, **STOP and wait for the user's explicit confirmation** before running `--scan-only` or `--export` (skip waiting ONLY if the user explicitly instructed to scan/export directly, or when running `--no-local` without touching the local machine).
-3. **Craft copy strictly from redacted `summary.json`**: Read ONLY the redacted `summary.json` (`$HOME/.silicon-buddy-wrapped/summary.json` or `$HOME/.silicon-buddy-wrapped/runs/<slug>/summary.json`, ~16–20 KB of numbers, counts, and hashed project aliases — zero raw prompts, zero paths, zero real folder names, zero keys). Never invent stats.
+3. **Craft copy strictly from redacted `narrative-input.json`**: Read ONLY the compact redacted `narrative-input.json` (`$HOME/.silicon-buddy-wrapped/narrative-input.json` or `$HOME/.silicon-buddy-wrapped/runs/<slug>/narrative-input.json`, ~2–3 KB of structured counts, dates, and hashed project aliases — zero raw prompts, zero paths, zero real folder names, zero keys). If an older snapshot lacks `narrative-input.json`, generate it first with `--narrative-input --summary "<that-summary.json>"` instead of reading raw `summary.json` prose. Never invent stats.
 4. **Always resolve the CLI from the plugin/skill installation directory**, never from the user's current working directory: check `<SKILL_DIR>/bin/cli.mjs` first, then `<SKILL_DIR>/../../bin/cli.mjs` (when installed inside a plugin's `skills/<name>/` folder, or `${CLAUDE_PLUGIN_ROOT}/bin/cli.mjs`). Write reports and working files under `$HOME/.silicon-buddy-wrapped/` (for `--export`, default to `$HOME/.silicon-buddy-wrapped/exports/`, or write to a user-requested path such as Desktop/Downloads if they explicitly ask).
 
 ---
@@ -39,7 +39,7 @@ Match what the user asked in plain language to one of these **4 modes** before r
 | "帮我生成今年 / 最近 30 天 / 6 月到 11 月的硅基搭子总结" / "Make my Agent Wrapped" | **Mode A · Standard Report** | Step 1 (`--dry-run` + consent) → Step 2 (`--scan-only`) → Step 3 (write `narrative.json`) → Step 4 (`--html`) |
 | "这台电脑只导数据，不生成报告" / "导出一个脱敏包给主力机合并" / "Export scan data only" | **Mode B · Export Only** | Step 1 (`--dry-run` + consent) → run `--export` → **STOP immediately** (NO narrative, NO HTML) |
 | "把这几个 `.sbw.json`（或文件夹）和我这台电脑合并生成总结" / "只合并这几份包，别扫我这台电脑" | **Mode C · Multi-Machine Merge** | If including local: Step 1 (`--dry-run` + consent) → Step 2 (`--scan-only --merge ...`) → Step 3 → Step 4.<br>If "不扫本机 / packets only": **skip Step 1**, run Step 2 (`--scan-only --no-local --merge ...`) → Step 3 → Step 4 |
-| "不满意文案 / 换个毒舌文风 / 重写一下" or pasted sidebar rewrite prompt | **Mode D · Fast Rewrite (10s)** | **Skip Steps 1 & 2** → read existing `summary.json` (and prior `narrative.json` if present) → rewrite `narrative.json` → Step 4 (`--html --summary "<that-summary.json>" --narrative "$HOME/.silicon-buddy-wrapped/narrative.json" --out "$HOME/.silicon-buddy-wrapped/agent-wrapped.html"`) |
+| "不满意文案 / 换个毒舌文风 / 重写一下" or pasted sidebar rewrite prompt | **Mode D · Fast Rewrite (10s)** | **Skip Steps 1 & 2** → run `--narrative-input --summary "<that-summary.json>" --prior "$HOME/.silicon-buddy-wrapped/narrative.json" --out "$HOME/.silicon-buddy-wrapped/narrative-input.json"` → read ONLY `narrative-input.json` → rewrite `narrative.json` → Step 4 (`--html --summary "<that-summary.json>" --narrative "$HOME/.silicon-buddy-wrapped/narrative.json" --out "$HOME/.silicon-buddy-wrapped/agent-wrapped.html"`) |
 
 ### Translating Plain-Language Requests to CLI Flags (Internal Reference for You)
 
@@ -91,8 +91,15 @@ Match what the user asked in plain language to one of these **4 modes** before r
 
 If the target `summary.json` (`$HOME/.silicon-buddy-wrapped/runs/<slug>/summary.json` or `$HOME/.silicon-buddy-wrapped/summary.json`) ALREADY exists and the user asks to **rewrite copy, try a new tone/genre, or change phrasing**:
 - **SKIP Step 1 & Step 2 completely** (do NOT re-scan logs!).
-- If `$HOME/.silicon-buddy-wrapped/narrative.json` already exists, read it first so the rewrite deliberately picks **fresh angles, headlines, and subtitles** instead of repeating the previous draft.
-- Read that snapshot `summary.json`, write a brand-new `$HOME/.silicon-buddy-wrapped/narrative.json` honoring the user's requested style (update `defaultTone` if the user asks for a specific voice; if they sent the sidebar rewrite prompt as-is, refresh all 3 voices with new data angles and phrasing), and run ONLY **Step 4** — **never omit `--narrative`**:
+- Refresh `narrative-input.json` with `rewriteBlacklist` extracted from the prior draft in <100ms — **NEVER read raw prior `narrative.json` prose directly**:
+  ```bash
+  node "<SKILL_DIR>/bin/cli.mjs" --narrative-input \
+    --summary "<that-summary.json>" \
+    --prior "$HOME/.silicon-buddy-wrapped/narrative.json" \
+    --out "$HOME/.silicon-buddy-wrapped/narrative-input.json"
+  ```
+- Read **ONLY** `$HOME/.silicon-buddy-wrapped/narrative-input.json` (using `rewriteBlacklist.usedTitles`, `usedKeywords`, and `usedAngles` to pick genuinely fresh angles, headlines, and stamps without repeating the prior draft).
+- Write a brand-new `$HOME/.silicon-buddy-wrapped/narrative.json` honoring the user's requested style (update `defaultTone` if the user asks for a specific voice; if they sent the sidebar rewrite prompt as-is, refresh all 3 voices with fresh angles and phrasing), and run ONLY **Step 4** — **never omit `--narrative`**:
   ```bash
   node "<SKILL_DIR>/bin/cli.mjs" --html \
     --summary "<that-summary.json>" \
@@ -119,33 +126,44 @@ node "<SKILL_DIR>/bin/cli.mjs" --scan-only --out "$HOME/.silicon-buddy-wrapped/s
 # Optional flags: --year <YYYY|all> | --days <N> | --from YYYY-MM-DD --to YYYY-MM-DD | --eval | --merge "<paths|dir>" | --no-local
 ```
 
-*(The scanner writes strictly local short project names to `0600` `$HOME/.silicon-buddy-wrapped/local-labels.json` for browser preview & one-click visual redaction — NEVER read `local-labels.json`.)*
+*(The scanner writes `summary.json` for Step 4 HTML rendering, the compact redacted `narrative-input.json` alongside it for Step 3 copywriting, and strictly local short project names to `0600` `$HOME/.silicon-buddy-wrapped/local-labels.json` for browser preview & one-click visual redaction — NEVER read `local-labels.json`.)*
 
 ### Step 3: Write `narrative.json` (`$HOME/.silicon-buddy-wrapped/narrative.json`)
 
-Read `$HOME/.silicon-buddy-wrapped/summary.json`. Look at `summary.insights[]` (verified cross-metric facts) plus `totals`, `harnesses`, `rhythm`, `projects`, `skills`, and `mood`. Set `defaultLang` to the user's language (`"zh"` or `"en"`) and `defaultTone` to `"fieldnotes"` unless the user asked for another voice.
+Read **ONLY** `$HOME/.silicon-buddy-wrapped/narrative-input.json` (if working from an older snapshot that only has `summary.json`, first run `node "<SKILL_DIR>/bin/cli.mjs" --narrative-input --summary "<that-summary.json>" --out "$HOME/.silicon-buddy-wrapped/narrative-input.json"` and read that projected file).
+
+Inspect `evidence[]` (verified structured metrics and `allowedClaim`), `senderDossier` (Card 09 single-source facts strictly for `harnesses[0]`), plus `totals`, `harnesses`, `models`, `rhythm`, `projects`, `skills`, `quirks.continueCount`, and `rewriteBlacklist` (when present). Set `defaultLang` to the user's language (`"zh"` or `"en"`) and `defaultTone` to `"fieldnotes"` unless the user asked for another voice.
 
 Write **only the user's primary language** (`zh` OR `en`) across the **3 voices** (`fieldnotes`, `telemetry`, `deadpan`). If `defaultLang === "en"`, write natural US/UK English directly from the numbers — never translate from Chinese.
 
-**Creative Direction (light guidance — no rigid templates, no boilerplate):**
+**Slot Contracts & Creative Direction (strict structural boundaries — zero templates, zero boilerplate):**
 
-1. **Cover phrasing, single focus & anti-homogenization.**
-   - **Cover (`personaTitle`, `personaSubtitle`, `coverObservation`)**: talk to `你` / `you` about the user's working habits (agents are tools, not co-stars).
-   - In ZH, `「……之人」` is only one optional title shape — use it in **at most 1 of the 3 voices** and vary the other two to fit their voice (for example, an archival record title for `telemetry` or a crisp contrast title for `deadpan`). Keep `personaSubtitle` centered on `你` / `you` without forcing every line to literally start with `你` or reuse a fixed sentence template.
-   - **`summary.insights[]` is a verified fact pool, not copy templates**: paraphrase freely and don't default to `insights[0]`. When ≥ 2 distinct insights exist, give the 3 voices **different cover angles** and **distinct `yearKeyword` stamps** (and avoid repeating the exact same stats in `personaSubtitle` and `coverObservation`); when data is sparse, reusing a fact is fine — never invent facts.
-   - For `coverObservation`, pick **1** genuinely interesting contrast or habit from the data and say it cleanly in **2–3 natural sentences** (roughly 45–80 ZH chars or 25–45 EN words). Never cram 5 unrelated stats into one paragraph like a flattened JSON dump.
-2. **Card 09 (`closingNote`) — write a fuller 3–5 sentence short letter.**
-   - Switch to 1st person (`我` = `harnesses[0].name`) talking directly to `你`, with lively `我`/`你` back-and-forth across **3–5 natural sentences** (roughly 95–160 ZH chars or 55–95 EN words — not a dry 1–2 liner).
-   - Anchor in verified `harnesses[0]` stats (`harnesses[0].sessions`, `harnesses[0].activeDays`), real dates, and `Project #A` aliases — **never** attribute multi-tool `totals.sessions` to `harnesses[0]` alone, and check `rhythm.latestNight.harnessName` before claiming `harnesses[0]` was open on the latest night. Skip opening salutations in **both ZH and EN** `closingNote` (the Card 09 header already shows the sender and recipient).
-   - Reference projects strictly by their alias (`Project #A`, etc.) — the renderer automatically swaps them to real repo names or redacted phrasing depending on the user's privacy toggle.
-3. **3 distinct voices (tone & rhythm across all slots — Cover slots still talk to `你` / `you` about user habits per rule 1; 1st-person `我` = `harnesses[0].name` applies ONLY to Card 09 `closingNote`):**
-   - **`fieldnotes`（搭子手记 / Field Notes）**: 温和克制的私信手记质感，挑一两个具体瞬间（某个凌晨、某次深耕）娓娓道来，前面克制，Card 09 回信里以「我」对「你」真诚走心、允许带点温度。(EN: personal collaborator's note — linger on one or two concrete moments, stay grounded upfront, and close Card 09 with genuine warmth.)
-   - **`telemetry`（年度实录 / Activity Log）**: 沉稳郑重的年度实录质感，用关键数字搭骨架、少用形容词；Card 09 回信里以「我」作为全程在场的记录者向「你」做年度陈述，读完像一份带签名的年度纪念。(EN: steady on-the-record annual log — crisp numbers, minimal adjectives, reading like a signed year-end record.)
-   - **`deadpan`（冷面吐槽 / Deadpan）**: 面无表情的冷幽默节奏，用真实数据反差抖包袱、损而不伤；Card 09 回信里以「我」对「你」一本正经开麦收尾。(EN: dry comedic timing — set up a real data contrast and land a witty punchline without being mean.)
-4. **Accuracy & taste guardrails:**
-   - Never invent numbers. `apiEquivalentUSD` is an **API-rate estimate** (not actual spend or savings). `oneShotSessions` only means 1 user prompt (don't guess why it stopped).
-   - Write like a person talking, not a brochure: skip em-dashes (`——`/`—`) and stock AI phrasing (`见证/旅程/赋能/静静/默默/不是…而是`, `testament/tapestry/unleash/delve/carbon-based`).
-   - `yearKeyword`: pick this **after** deciding each voice's cover angle — any crisp **2-char Chinese word** or **2–6 UPPERCASE English letters** that fits that cover stamp (`summary.narrativeBank.suggestedYearKeywords` is optional inspiration only).
+1. **Card 01 Cover (`personaTitle`, `personaSubtitle`, `coverObservation`, `yearKeyword`) — 4 non-redundant slots across 2 angles.**
+   - Address `你` / `you` about actual working habits (Card 01 is a **work snapshot**, not a personality archetype — Card 02 already covers SBTI personality labels).
+   - **Angle #1 (`personaTitle` + `personaSubtitle`)**:
+     - `personaTitle`: **6–12 ZH chars** (or **3–6 EN words**), subjectless action or fact snapshot. No persona nicknames, no identity/role suffixes, and no digits duplicating the 3 big bottom stat tiles (total sessions, active days, tokens).
+     - `personaSubtitle`: **14–22 ZH chars** (or **8–14 EN words**), **one natural spoken sentence** delivering the 1–2 concrete numbers behind `personaTitle`. It must read cleanly in 1-line Bento, Palace Red vertical scroll slips, and Video opening subtitles — no machine timestamps, hashes, or dot/pipe-separated telemetry strings.
+   - **Angle #2 (`coverObservation`)**:
+     - **MUST switch to a second independent signal** — strictly zero number or metric overlap with `personaTitle` + `personaSubtitle`.
+     - Strictly **2 concise sentences**, **36–56 ZH chars** (or **20–34 EN words**) so it fits Card 01's 3-line box with zero truncation. For light or regular profiles, state the steady daytime or quick-lookup cadence plainly without forcing drama.
+   - **`yearKeyword`**: **2 crisp ZH chars** (or **2–6 UPPERCASE EN letters**), chosen *after* drafting the cover — a concrete action or state word matching that snapshot, avoiding office-attendance or bureaucratic log words.
+   - **Across the 3 voices**: Give the default voice (`fieldnotes`) the strongest truth first. All 3 voices may share the strongest evidence with genuinely distinct tone and syntax, or vary naturally when ≥2 strong signals exist — never downgrade any voice to weak filler just to force 3 different angles.
+2. **Card 09 Letter (`closingNote`, `letterSign`) — grounded single-source note from `senderDossier.senderName`.**
+   - Switch to 1st person (`我` / `I` = `senderDossier.senderName`) talking directly to `你` / `you`. Skip opening salutations in both ZH and EN (Card 09's header already displays sender and recipient).
+   - **Anchor strictly in `senderDossier`** (`longestSession`, `ownPeakDay`, `ownLatestNight`, `firstMetDate`, `rivalSplit`, plus `senderDossier`'s own session/day/tool counts). **Zero cross-field stitching** from global multi-tool `totals` or another harness's events/metrics. If `senderDossier.ownLatestNight` is `null`, never claim late-night work in the letter.
+   - **Never open with a full-year session/day recap.** Open directly inside one concrete single-source scene or tool-split observation from `senderDossier`.
+   - **Target 90–130 ZH chars** (or **50–80 EN words**), **3–4 natural sentences** filling 4–5 stationery lines cleanly.
+   - **Never close with customer-service promises or future-availability clichés** — end on a specific habit note grounded in the data.
+   - **Bare project aliases only**: write bare `Project #A` (never attach a project/repo noun immediately after it — privacy mode replaces `Project #A` with a full noun phrase).
+   - `letterSign`: `${senderDossier.senderName} · <4–6 ZH char / 2–3 EN word role tag>` — **never append dates or years** (Card 09 prints the date line separately underneath).
+3. **3 distinct voices (tone & syntax across all slots; 1st person applies ONLY to Card 09 `closingNote`):**
+   - **`fieldnotes`（搭子手记 / Field Notes）**: 温和克制的私信手记质感，细节落在具体日期与动作上；Card 01 简练白描，Card 09 以「我」对「你」娓娓道来、留有温度但不煽情。(EN: understated personal collaborator's note — grounded in concrete dates and actions upfront, closing Card 09 with genuine warmth and restraint.)
+   - **`telemetry`（年度实录 / Activity Log）**: 冷静精准的客观叙事，用短句、确切数字和日期推进，少用形容词、不用感叹号；Card 09 以「我」对「你」做干练克制的事实回顾。(EN: crisp, steady on-the-record prose — short declarative clauses, exact numbers and dates, minimal adjectives, zero exclamation marks.)
+   - **`deadpan`（冷面吐槽 / Deadpan）**: 平淡冷峻的反差幽默，靠真实数据落差制造笑点、损而不伤；Card 09 保持干脆利落的冷面收束。(EN: dry comedic understatement — let real numerical contrasts carry the wit without hostility, keeping Card 09 brisk and deadpan.)
+4. **Accuracy & style guardrails:**
+   - Never invent numbers and honor each `evidence[].allowedClaim`. `apiEquivalentUSD` is an **API-rate estimate** (never actual spend or savings). `oneShotSessions` only means 1 user turn (never guess why the chat ended).
+   - Write natural spoken prose: skip em-dashes (`——`/`—`), corporate buzzwords, and inflated AI clichés.
+   - In Mode D, strictly avoid repeating anything in `rewriteBlacklist` (`usedTitles`, `usedKeywords`, `usedAngles`).
    - Do **not** write `cardCaptions` (story cards intentionally omit bottom commentary).
 
 Write `$HOME/.silicon-buddy-wrapped/narrative.json` (do NOT inspect `<SKILL_DIR>/src/` files):
@@ -159,21 +177,21 @@ Write `$HOME/.silicon-buddy-wrapped/narrative.json` (do NOT inspect `<SKILL_DIR>
   "i18n": {
     "zh": {
       "fieldnotes": {
-        "yearKeyword": "<2 CJK chars / 2-6 UPPERCASE EN letters; distinct per voice>",
-        "personaTitle": "<distinct headline matching this voice; vary pattern across the 3 voices>",
-        "personaSubtitle": "<one crisp line about the user's habit, centered on 你/you; no fixed template>",
-        "coverObservation": "<2-3 natural sentences, 1 clear focus>",
-        "closingNote": "<3-5 natural sentences in harnesses[0] 1st person talking to you, no opening salutation>",
-        "letterSign": "<optional sign-off including harnesses[0].name>"
+        "yearKeyword": "<2 ZH chars / 2-6 UPPERCASE EN letters; concrete action/state word picked after drafting Cover>",
+        "personaTitle": "<6-12 ZH chars / 3-6 EN words; subjectless action/fact snapshot on Angle #1; no identity suffixes or big-tile stat repeats>",
+        "personaSubtitle": "<14-22 ZH chars / 8-14 EN words; one natural spoken sentence with 1-2 numbers backing personaTitle>",
+        "coverObservation": "<36-56 ZH chars / 20-34 EN words; strictly 2 concise sentences on Angle #2 with zero number overlap with Title+Subtitle>",
+        "closingNote": "<90-130 ZH chars / 50-80 EN words; 3-4 sentences in senderDossier.senderName 1st person; no recap opener, no customer-service closer, no salutation>",
+        "letterSign": "<senderDossier.senderName · 4-6 ZH char or 2-3 EN word role tag; no dates>"
       },
-      "telemetry": { "...same 6 fields — steady on-the-record annual log, different cover angle..." },
-      "deadpan": { "...same 6 fields — dry comedic contrast with a witty punchline, different cover angle..." }
+      "telemetry": { "...same 6 fields — crisp declarative metrics, minimal adjectives, zero exclamation marks..." },
+      "deadpan": { "...same 6 fields — dry comedic contrast and brisk deadpan phrasing..." }
     }
   }
 }
 ```
 
-*(Step 4 `--html` runs a light non-destructive sanitizer: it cleans stray punctuation/salutations in-place without discarding or truncating your prose, fills missing slots from built-in fallback, and only falls back `closingNote` on hard multi-tool session misattribution.)*
+*(Step 4 `--html` runs a light non-destructive sanitizer: it cleans stray punctuation, duplicate project nouns, and legacy salutations in-place without discarding or truncating your prose, fills missing slots from built-in fallback, and only falls back `closingNote` on hard multi-tool session misattribution.)*
 
 ### Step 4: Build & Open the Portable Single-File Offline HTML
 

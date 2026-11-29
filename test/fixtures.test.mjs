@@ -2062,3 +2062,346 @@ test("Narrative engine anti-convergence regressions: signal separation, fallback
   const modeDMatch = skillMd.match(/##\s+Mode D[\s\S]*?(?=\n##\s+|$)/);
   assert.ok(modeDMatch && modeDMatch[0].includes("--narrative"), "SKILL.md Mode D must explicitly pass --narrative");
 });
+
+test("Copy architecture overhaul: senderDossier isolation, buildNarrativeInput whitelist, light/steady insights, Mode D blacklist CLI, duplicate-noun sanitizer, zero-之人 fallback, Card 01 kicker, and SKILL.md", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { aggregateResults, stripSummaryForDisk } = await import("../src/aggregate.mjs");
+  const {
+    ALLOWED_YEAR_KEYWORDS,
+    YEAR_KEYWORD_POOLS,
+    buildControlledDefaultNarrative,
+    buildNarrativeInput,
+    computeNarrativeInsights,
+    lintAndNormalizeNarrative,
+  } = await import("../src/narrative-engine.mjs");
+  const { CARD_META, CARD_META_EN, SKIN_SPECS } = await import("../src/web/export.js");
+  const { getVideoChapters } = await import("../src/web/video.js");
+
+  // 1. senderDossier single-source accuracy & multi-tool attribution isolation
+  //    harnesses[0] = Claude Code (daytime only, peaks on 2026-04-10 in projA, longest session 24 turns / 19 tools)
+  //    harnesses[1] = Codex (owns the ONLY late-night event at 03:42 on 2026-04-12 in projB + higher API USD!)
+  const makeTs = (iso) => Date.parse(iso);
+  const claudeEvents = [];
+  for (let i = 0; i < 12; i++) {
+    claudeEvents.push({
+      ts: makeTs(`2026-04-10T10:${String(i).padStart(2, "0")}:00+08:00`),
+      role: "user",
+      harness: "claude",
+      sessionId: "cl-peak-1",
+      projectHash: "hash-a",
+    });
+  }
+  for (let i = 0; i < 6; i++) {
+    claudeEvents.push({
+      ts: makeTs(`2026-04-10T15:${String(i).padStart(2, "0")}:00+08:00`),
+      role: "user",
+      harness: "claude",
+      sessionId: "cl-peak-2",
+      projectHash: "hash-a",
+    });
+  }
+  for (let i = 0; i < 24; i++) {
+    claudeEvents.push({
+      ts: makeTs(`2026-03-15T14:${String(i).padStart(2, "0")}:00+08:00`),
+      role: "user",
+      harness: "claude",
+      sessionId: "cl-long",
+      projectHash: "hash-c",
+    });
+  }
+  // Note: 2026-03-15 has 24 user turns in 1 session -> Claude's own peak day is 2026-03-15 (24 turns, hash-c),
+  // whereas on 2026-04-12 Codex has 35 turns + a 03:42 late-night event -> global busiestDay is 2026-04-12 & global latestNight is Codex!
+  const codexEvents = [
+    {
+      ts: makeTs("2026-04-12T03:42:00+08:00"),
+      role: "user",
+      harness: "codex",
+      sessionId: "cx-night",
+      projectHash: "hash-b",
+    },
+  ];
+  for (let i = 0; i < 34; i++) {
+    codexEvents.push({
+      ts: makeTs(`2026-04-12T16:${String(i).padStart(2, "0")}:00+08:00`),
+      role: "user",
+      harness: "codex",
+      sessionId: "cx-day",
+      projectHash: "hash-b",
+    });
+  }
+
+  const trapSummary = aggregateResults(
+    [
+      {
+        harness: "claude",
+        detected: true,
+        sessions: [
+          { id: "cl-early", harness: "claude", startedAt: makeTs("2026-02-02T09:30:00+08:00"), userTurns: 4, assistantTurns: 4, toolCalls: 12, maxConsecutiveTools: 5, projectHash: "hash-a", hasTokenData: true, models: { "claude-sonnet-4": 4 } },
+          { id: "cl-long", harness: "claude", startedAt: makeTs("2026-03-15T14:00:00+08:00"), userTurns: 24, assistantTurns: 24, toolCalls: 95, maxConsecutiveTools: 19, projectHash: "hash-c", hasTokenData: true, models: { "claude-sonnet-4": 24 } },
+          { id: "cl-peak-1", harness: "claude", startedAt: makeTs("2026-04-10T10:00:00+08:00"), userTurns: 12, assistantTurns: 12, toolCalls: 30, maxConsecutiveTools: 8, projectHash: "hash-a", hasTokenData: true, models: { "claude-sonnet-4": 12 } },
+          { id: "cl-peak-2", harness: "claude", startedAt: makeTs("2026-04-10T15:00:00+08:00"), userTurns: 6, assistantTurns: 6, toolCalls: 15, maxConsecutiveTools: 4, projectHash: "hash-a", hasTokenData: true, models: { "claude-sonnet-4": 6 } },
+          { id: "cl-extra-1", harness: "claude", startedAt: makeTs("2026-04-11T11:00:00+08:00"), userTurns: 3, assistantTurns: 3, toolCalls: 6, maxConsecutiveTools: 2, projectHash: "hash-a", hasTokenData: true, models: { "claude-sonnet-4": 3 } },
+          { id: "cl-extra-2", harness: "claude", startedAt: makeTs("2026-04-13T11:00:00+08:00"), userTurns: 3, assistantTurns: 3, toolCalls: 6, maxConsecutiveTools: 2, projectHash: "hash-a", hasTokenData: true, models: { "claude-sonnet-4": 3 } },
+        ],
+        events: [
+          { ts: makeTs("2026-02-02T09:30:00+08:00"), role: "user", harness: "claude", sessionId: "cl-early", projectHash: "hash-a" },
+          ...claudeEvents,
+        ],
+        tokenRecords: [
+          { harness: "claude", model: "claude-sonnet-4", date: "2026-03-15", inputTokens: 1_000_000, outputTokens: 200_000, cacheWriteTokens: 0, cacheReadTokens: 0 },
+        ],
+        quirks: { continueCount: 17, bugPanicCount: 194, pleaseHelpCount: 12, emDashCount: 5 },
+      },
+      {
+        harness: "codex",
+        detected: true,
+        sessions: [
+          { id: "cx-night", harness: "codex", startedAt: makeTs("2026-04-12T03:42:00+08:00"), userTurns: 1, assistantTurns: 1, toolCalls: 80, maxConsecutiveTools: 73, projectHash: "hash-b", hasTokenData: true, models: { "gpt-5.4": 1 } },
+          { id: "cx-day", harness: "codex", startedAt: makeTs("2026-04-12T16:00:00+08:00"), userTurns: 34, assistantTurns: 34, toolCalls: 60, maxConsecutiveTools: 14, projectHash: "hash-b", hasTokenData: true, models: { "gpt-5.4": 34 } },
+        ],
+        events: codexEvents,
+        tokenRecords: [
+          { harness: "codex", model: "gpt-5.4", date: "2026-04-12", inputTokens: 12_000_000, outputTokens: 3_000_000, cacheWriteTokens: 0, cacheReadTokens: 0 },
+        ],
+        quirks: { continueCount: 4, bugPanicCount: 25, pleaseHelpCount: 2, emDashCount: 0 },
+      },
+    ],
+    { year: "2026", timeZone: "Asia/Shanghai" }
+  );
+
+  assert.equal(trapSummary.harnesses[0].id, "claude", "Claude Code must be harnesses[0]");
+  assert.equal(trapSummary.rhythm.latestNight?.harness, "codex", "Global latestNight belongs to Codex");
+  assert.equal(trapSummary.rhythm.busiestDay?.date, "2026-04-12", "Global busiestDay belongs to Codex (35 turns)");
+
+  const d = trapSummary.senderDossier;
+  assert.ok(d, "summary.senderDossier must be populated");
+  assert.equal(d.senderId, "claude");
+  assert.equal(d.senderName, "Claude Code");
+  assert.equal(d.sessions, 6);
+  assert.equal(d.firstMetDate, "2026-02-02");
+  assert.equal(d.ownLatestNight, null, "Claude had NO late-night events so ownLatestNight MUST be null (never inherit Codex's 03:42!)");
+  assert.equal(d.ownPeakDay?.date, "2026-03-15", "Claude's own peak day must ignore Codex's 2026-04-12 spike");
+  assert.equal(d.ownPeakDay?.userTurns, 24);
+  assert.equal(d.ownPeakDay?.topProjectAlias, "Project #C");
+  assert.equal(d.longestSession?.date, "2026-03-15");
+  assert.equal(d.longestSession?.userTurns, 24);
+  assert.equal(d.longestSession?.maxConsecutiveTools, 19, "Must use Claude's own session maxConsecutiveTools (19), never Codex's 73!");
+  assert.equal(d.longestSession?.projectAlias, "Project #C");
+  assert.ok(d.rivalSplit && d.rivalSplit.rivalName === "Codex", "rivalSplit must surface Codex USD/session contrast");
+  assert.equal(d.rivalSplit.senderSessions, 6);
+  assert.equal(d.rivalSplit.rivalSessions, 2);
+  assert.ok(d.rivalSplit.rivalUsd > d.rivalSplit.senderUsd && d.rivalSplit.usdSharePct >= 70);
+
+  const diskTrap = stripSummaryForDisk(trapSummary);
+  assert.deepEqual(diskTrap.senderDossier, trapSummary.senderDossier, "stripSummaryForDisk must preserve senderDossier cleanly");
+  assert.ok(diskTrap.sbti && diskTrap.notableDays && diskTrap.eval && diskTrap.insights[0]?.factZh, "summary.json must keep sbti, notableDays, eval, and insights[].factZh intact");
+
+  // 2. Light / steady user insights (steady_daytime_cadence + light_quick_lookup)
+  const lightSessions = [];
+  const lightEvents = [];
+  for (let day = 1; day <= 9; day++) {
+    const dk = `2026-05-${String(day).padStart(2, "0")}`;
+    const sessCount = day <= 5 ? 2 : 1; // 14 sessions total across 9 days
+    for (let s = 0; s < sessCount; s++) {
+      const sid = `lt-${day}-${s}`;
+      const turns = s === 0 && day <= 4 ? 2 : 1; // 10 one-shot sessions out of 14 (71%), avg 1.3 turns
+      lightSessions.push({
+        id: sid,
+        harness: "claude",
+        startedAt: makeTs(`${dk}T${10 + s * 4}:15:00+08:00`),
+        userTurns: turns,
+        assistantTurns: turns,
+        toolCalls: turns,
+        maxConsecutiveTools: 1,
+        projectHash: "hash-light",
+        hasTokenData: false,
+      });
+      for (let t = 0; t < turns; t++) {
+        lightEvents.push({
+          ts: makeTs(`${dk}T${10 + s * 4}:${15 + t}:00+08:00`),
+          role: "user",
+          harness: "claude",
+          sessionId: sid,
+          projectHash: "hash-light",
+        });
+      }
+    }
+  }
+  const lightSummary = aggregateResults(
+    [{ harness: "claude", detected: true, sessions: lightSessions, events: lightEvents, tokenRecords: [] }],
+    { year: "2026", timeZone: "Asia/Shanghai" }
+  );
+  const lightIds = lightSummary.insights.map((x) => x.id);
+  assert.ok(lightIds.includes("steady_daytime_cadence"), `Daytime-only regular user must emit steady_daytime_cadence, got: ${lightIds}`);
+  assert.ok(lightIds.includes("light_quick_lookup"), `Small-sample quick-lookup user must emit light_quick_lookup, got: ${lightIds}`);
+
+  // 3. buildNarrativeInput strict whitelist stripping
+  const demo = buildDemoBundle();
+  const niTrap = buildNarrativeInput(trapSummary);
+  assert.equal(niTrap.sbti, undefined, "narrative-input must strip sbti");
+  assert.equal(niTrap.narrativeBank, undefined, "narrative-input must strip narrativeBank/suggestedYearKeywords");
+  assert.equal(niTrap.notableDays, undefined, "narrative-input must strip notableDays prose");
+  assert.equal(niTrap.eval, undefined, "narrative-input must strip eval diagZh/fixZh");
+  assert.equal(niTrap.defaultNarrative, undefined, "narrative-input must strip defaultNarrative");
+  assert.equal(niTrap.mood?.topTopics, undefined, "narrative-input must strip mood.topTopics labels");
+  assert.deepEqual(Object.keys(niTrap.quirks), ["continueCount"], "narrative-input quirks must include ONLY continueCount (exclude bugPanicCount!)");
+  assert.equal(niTrap.quirks.continueCount, 21);
+  assert.equal(niTrap.quirks.bugPanicCount, undefined);
+  assert.ok(niTrap.evidence.length > 0, "narrative-input must preserve structured evidence[]");
+  for (const ev of niTrap.evidence) {
+    assert.equal(ev.factZh, undefined, "evidence[] must strip factZh");
+    assert.equal(ev.factEn, undefined, "evidence[] must strip factEn");
+    assert.ok(ev.id && ev.allowedClaim && ev.metrics && typeof ev.strength === "number", "evidence[] must retain id/allowedClaim/metrics/strength");
+  }
+  assert.equal(niTrap.senderDossier?.ownLatestNight, null, "narrative-input must preserve isolated senderDossier");
+  assert.equal(niTrap.rhythm.busiestDay, undefined, "narrative-input rhythm must not leak global busiestDay");
+  assert.equal(niTrap.rhythm.latestNight, undefined, "narrative-input rhythm must not leak global latestNight");
+  assert.ok(niTrap.rhythm.activeHourSpan && typeof niTrap.rhythm.activeHourSpan.earliestHour === "number", "narrative-input must expose activeHourSpan");
+  const niTrapRaw = JSON.stringify(niTrap);
+  assert.ok(!niTrapRaw.includes("bugPanicCount") && !niTrapRaw.includes("suggestedYearKeywords") && !niTrapRaw.includes("diagZh") && !niTrapRaw.includes("火力最猛"));
+
+  const niDemo = buildNarrativeInput(demo.summary);
+  assert.ok(niDemo.models.length <= 3, "narrative-input models must cap at top 3");
+  assert.ok(niDemo.projects.topProjects.length <= 3, "narrative-input topProjects must cap at top 3");
+
+  // 4. Mode D rewriteBlacklist (direct + CLI --narrative-input --prior) & --scan-only writes narrative-input.json
+  const niRewrite = buildNarrativeInput(demo.summary, { priorNarrative: demo.narrative });
+  assert.ok(niRewrite.rewriteBlacklist, "Mode D buildNarrativeInput must include rewriteBlacklist");
+  assert.ok(niRewrite.rewriteBlacklist.usedTitles.includes(demo.narrative.i18n.zh.fieldnotes.personaTitle));
+  assert.ok(niRewrite.rewriteBlacklist.usedKeywords.includes(demo.narrative.i18n.zh.deadpan.yearKeyword));
+  assert.ok(niRewrite.rewriteBlacklist.usedAngles.includes("peak_bimodal"), "rewriteBlacklist must infer usedAngles from prior draft");
+  assert.ok(!JSON.stringify(niRewrite.rewriteBlacklist).includes("912 轮"), "rewriteBlacklist must NOT dump full prior prose");
+
+  const cliPath = path.resolve(__dirname, "../bin/cli.mjs");
+  const tmpDir = mkTempHome();
+  try {
+    const sumPath = path.join(tmpDir, "summary.json");
+    const priorPath = path.join(tmpDir, "narrative.json");
+    const niOutPath = path.join(tmpDir, "narrative-input.json");
+    fs.writeFileSync(sumPath, JSON.stringify(stripSummaryForDisk(demo.summary), null, 2), "utf8");
+    fs.writeFileSync(priorPath, JSON.stringify(demo.narrative, null, 2), "utf8");
+
+    const cliNi = spawnSync(
+      process.execPath,
+      [cliPath, "--narrative-input", "--summary", sumPath, "--prior", priorPath, "--out", niOutPath],
+      { encoding: "utf8" }
+    );
+    assert.equal(cliNi.status, 0, `--narrative-input must succeed, stderr: ${cliNi.stderr}`);
+    const parsedNi = JSON.parse(fs.readFileSync(niOutPath, "utf8"));
+    assert.ok(parsedNi.rewriteBlacklist?.usedTitles?.length >= 3);
+    assert.equal(parsedNi.sbti, undefined);
+    assert.equal(parsedNi.quirks?.bugPanicCount, undefined);
+
+    // --scan-only writes narrative-input.json alongside summary.json and inside runs/<slug>/
+    const scanHome = path.join(tmpDir, "scan-home");
+    fs.mkdirSync(scanHome, { recursive: true });
+    const scanOut = path.join(scanHome, ".silicon-buddy-wrapped/summary.json");
+    const cliScan = spawnSync(
+      process.execPath,
+      [cliPath, "--scan-only", "--home", scanHome, "--year", "2026", "--out", scanOut],
+      { encoding: "utf8", env: { ...process.env, HOME: scanHome } }
+    );
+    assert.equal(cliScan.status, 0, `--scan-only must succeed, stderr: ${cliScan.stderr}`);
+    const siblingNi = path.join(path.dirname(scanOut), "narrative-input.json");
+    const snapNi = path.join(scanHome, ".silicon-buddy-wrapped/runs/2026/narrative-input.json");
+    assert.ok(fs.existsSync(scanOut), "summary.json must be written");
+    assert.ok(fs.existsSync(siblingNi), "sibling narrative-input.json must be written by --scan-only");
+    assert.ok(fs.existsSync(snapNi), "snapshot narrative-input.json must be written by --scan-only");
+    const parsedSiblingNi = JSON.parse(fs.readFileSync(siblingNi, "utf8"));
+    assert.equal(parsedSiblingNi.sbti, undefined);
+    assert.ok(Object.prototype.hasOwnProperty.call(parsedSiblingNi, "evidence"));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 5. Duplicate project-noun sanitizer (Project #A 项目 / 仓库 / repo -> Project #A) + 3-state privacy check
+  const dupRaw = {
+    defaultLang: "zh",
+    i18n: {
+      zh: {
+        fieldnotes: {
+          personaTitle: "盯紧主线，逐日推进",
+          personaSubtitle: "在 Project #A 项目里连续推进了 23 天",
+          coverObservation: "你在 Project #A 仓库投入了 912 轮。另一边 Project #B 工程只碰了几天。",
+          closingNote: "10 月 24 日凌晨，你在 Project #A 项目里和我拉扯了 28 轮，之后 Project #B 代码库也顺手收尾了。",
+          letterSign: "Claude Code · 深夜搭子",
+        },
+      },
+      en: {
+        fieldnotes: {
+          personaSubtitle: "23 straight days inside Project #A repo",
+          coverObservation: "You spent 912 turns in Project #A project. Meanwhile Project #B repository stayed light.",
+          closingNote: "On Oct 24 we pushed 28 turns inside Project #A repo before wrapping up.",
+        },
+      },
+    },
+  };
+  const dupLint = lintAndNormalizeNarrative(dupRaw, demo.summary);
+  assert.equal(dupLint.narrative.i18n.zh.fieldnotes.personaSubtitle, "在 Project #A 里连续推进了 23 天");
+  assert.equal(dupLint.narrative.i18n.zh.fieldnotes.roastSummary, "你在 Project #A 投入了 912 轮。另一边 Project #B 只碰了几天。");
+  assert.equal(dupLint.narrative.i18n.zh.fieldnotes.letter, "10 月 24 日凌晨，你在 Project #A 里和我拉扯了 28 轮，之后 Project #B 也顺手收尾了。");
+  assert.equal(dupLint.narrative.i18n.en.fieldnotes.personaSubtitle, "23 straight days inside Project #A");
+  assert.equal(dupLint.narrative.i18n.en.fieldnotes.roastSummary, "You spent 912 turns in Project #A. Meanwhile Project #B stayed light.");
+  assert.ok(dupLint.fixes.some((f) => f.reason === "deduped_project_noun"));
+
+  const vmDupRedactZh = buildViewModel({
+    summary: demo.summary,
+    narrative: dupLint.narrative,
+    lang: "zh",
+    tone: "fieldnotes",
+    options: { privacyMode: "redact" },
+  });
+  assert.ok(
+    vmDupRedactZh.persona.roast.includes("头号项目") && !vmDupRedactZh.persona.roast.includes("头号项目项目") && !vmDupRedactZh.persona.roast.includes("头号项目仓库"),
+    `Redact ZH prose must never double-noun: ${vmDupRedactZh.persona.roast}`
+  );
+  assert.ok(
+    vmDupRedactZh.letter.text.includes("头号项目") && !vmDupRedactZh.letter.text.includes("头号项目项目"),
+    `Redact ZH letter must never double-noun: ${vmDupRedactZh.letter.text}`
+  );
+  const vmDupRedactEn = buildViewModel({
+    summary: demo.summary,
+    narrative: dupLint.narrative,
+    lang: "en",
+    tone: "fieldnotes",
+    options: { privacyMode: "redact" },
+  });
+  assert.ok(
+    vmDupRedactEn.persona.roast.includes("your main repo") && !vmDupRedactEn.persona.roast.includes("your main repo repo") && !vmDupRedactEn.persona.roast.includes("your main repo project"),
+    `Redact EN prose must never double-noun: ${vmDupRedactEn.persona.roast}`
+  );
+
+  // 6. Zero "……之人" in built-in fallback & demo, and zero bureaucratic words in YEAR_KEYWORD_POOLS
+  for (const s of [demo.summary, trapSummary, lightSummary]) {
+    const def = buildControlledDefaultNarrative(s);
+    const json = JSON.stringify(def.i18n);
+    assert.ok(!json.includes("之人"), `Built-in fallback must never emit 之人: ${json}`);
+    assert.deepEqual(lintAndNormalizeNarrative(def, s).fixes, []);
+  }
+  assert.ok(!JSON.stringify(demo.narrative.i18n).includes("之人"), "Demo narrative must not contain 之人");
+  for (const bannedKw of ["在岗", "实录", "常驻", "精算", "复核"]) {
+    assert.ok(!ALLOWED_YEAR_KEYWORDS.zh.has(bannedKw), `Bureaucratic stamp word ${bannedKw} must be removed from YEAR_KEYWORD_POOLS`);
+  }
+  assert.ok(YEAR_KEYWORD_POOLS.steady_daytime_cadence && YEAR_KEYWORD_POOLS.light_quick_lookup);
+
+  // 7. Card 01 kicker = SNAPSHOT · 年度切片 while Palace Red classical 人物志 & SBTI banner stay intact
+  assert.equal(CARD_META.cover.kicker, "SNAPSHOT · 年度切片");
+  assert.equal(CARD_META_EN.cover.kicker, "SNAPSHOT · AT A GLANCE");
+  assert.equal(SKIN_SPECS.acid.kickerMap.zh.cover.kicker, "年度切片");
+  assert.equal(SKIN_SPECS.risograph.kickerMap.zh.cover.kicker, "年度切片图录");
+  assert.equal(SKIN_SPECS.guofeng.kickerMap.zh.cover, "人物志", "Palace Red classical title 人物志 must remain intact");
+  const chReceipt = getVideoChapters(false, "receipt");
+  assert.equal(chReceipt[0].label, "年度切片", "Receipt video chapter 01 must use 年度切片");
+  const vmCover = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang: "zh", theme: "receipt" });
+  assert.ok(vmCover.sbti?.code === "FOMO" && vmCover.sbti?.coverBandKicker, "Card 01 SBTI banner must remain 100% intact");
+
+  // 8. SKILL.md overhaul hygiene: zero in-domain micro-exemplars, zero negative-mention anchoring, narrative-input.json & Mode D --prior
+  const skillMd = fs.readFileSync(path.resolve(__dirname, "../SKILL.md"), "utf8");
+  assert.ok(!skillMd.includes("之人"), "SKILL.md must never mention 之人 (not even negatively)");
+  assert.ok(!skillMd.includes("某个凌晨"), "SKILL.md must not include 某个凌晨 micro-exemplar");
+  assert.ok(!skillMd.includes("某次深耕"), "SKILL.md must not include 某次深耕 micro-exemplar");
+  assert.ok(!skillMd.includes("一本正经开麦"), "SKILL.md must not include 一本正经开麦 micro-exemplar");
+  assert.ok(skillMd.includes("narrative-input.json"), "SKILL.md Step 3 must read narrative-input.json");
+  const modeDSec = skillMd.match(/##\s+Mode D[\s\S]*?(?=\n##\s+|$)/);
+  assert.ok(modeDSec && modeDSec[0].includes("--narrative-input") && modeDSec[0].includes("--prior"), "SKILL.md Mode D must refresh narrative-input.json via --narrative-input --prior");
+});

@@ -396,6 +396,42 @@ export function buildDemoBundle() {
     ],
   };
 
+  summary.senderDossier = {
+    senderId: "claude",
+    senderName: "Claude Code",
+    sessions: 268,
+    activeDays: 162,
+    sharePct: 43,
+    toolCalls: 9410,
+    firstMetDate: `${demoYear}-01-04`,
+    ownPeakDay: {
+      date: `${demoYear}-09-18`,
+      sessions: 5,
+      userTurns: 64,
+      topProjectAlias: "Project #A",
+    },
+    longestSession: {
+      date: `${demoYear}-10-24`,
+      userTurns: 28,
+      maxConsecutiveTools: 47,
+      projectAlias: "Project #A",
+    },
+    ownLatestNight: {
+      date: `${demoYear}-10-24`,
+      time: "03:47",
+      projectAlias: "Project #A",
+      turnsInSession: 28,
+    },
+    rivalSplit: {
+      rivalName: "Codex",
+      senderSessions: 268,
+      rivalSessions: 196,
+      senderUsd: 1940.2,
+      rivalUsd: 742.8,
+      usdSharePct: 26,
+    },
+  };
+
   summary.sbti = computeSbti(summary);
   summary.insights = computeNarrativeInsights(summary);
   summary.narrativeBank = buildNarrativeBank(summary, summary.insights);
@@ -403,35 +439,35 @@ export function buildDemoBundle() {
 
   const zhDeadpan = {
     ...baseNarr.i18n.zh.deadpan,
-    personaTitle: "午后与深夜两班倒之人",
-    personaSubtitle: "你下午 3 点打响第一枪，晚上 10 点又回来返场",
+    personaTitle: "白昼起笔，深夜返场",
+    personaSubtitle: "下午 3 点打响第一枪，晚上 10 点又回来返场",
     yearKeyword: "连轴",
     roastSummary:
-      "你装了 68 个技能，今年真正叫出来干活的只有 15 个。好些窗口都是问完一句就关，唯独 Project #A 让你坐下来磨了 912 轮。",
+      "你装了 68 个技能，实际只叫出来 15 个。不少窗口问完一句就收，唯独 Project #A 磨了 912 轮。",
     letter:
-      "今年我这边一共接了你 268 个会话，整整碰面 162 天。最让我省心那次，你一句话甩完就放手让我自己连跑 47 步，全程连个标点都没插。可到了 10 月 24 日凌晨 3 点 47 分，你还在 Project #A 里和我拉扯 28 轮，而你零点后的返工率可是白天的 1.38 倍。明年要动大手术，拜托赶在晚饭前开窗。",
+      "10 月 24 日凌晨 3 点 47 分，你还在 Project #A 里和我拉扯 28 轮。最省心那次你扔完需求就放手让我连跑 47 步，全程连个标点没插。可零点后你的返工率是白天的 1.38 倍，下回要动大手术，拜托赶在晚饭前开窗。",
   };
 
   const zhFieldnotes = {
     ...baseNarr.i18n.zh.fieldnotes,
-    personaTitle: "把主线一点点磨透之人",
-    personaSubtitle: "你从 8 月底到 9 月中，连着 23 天一天没断",
-    yearKeyword: "常驻",
+    personaTitle: "盯紧主线，逐日打磨",
+    personaSubtitle: "从 8 月 29 日到 9 月 20 日，连着 23 天一天没断",
+    yearKeyword: "连更",
     roastSummary:
-      "今年你有 214 天在和 5 款本地工具一起写东西，最稳的一段是从 8 月 29 日到 9 月 20 日，连着 23 天每天都在把 Project #A 往前推。",
+      "你触及 29 个项目，其中 Project #A 单独吃下 912 轮。五款本地工具轮番上阵，重心始终没偏。",
     letter:
-      "这一年我和你一起走过 162 天，攒下 268 场对话。我记得最清楚的有两回，一次是你放心把一整段改动交给我连跑 47 步，另一次是 10 月 24 日凌晨 3 点 47 分，你陪着 Project #A 一口气推完 28 轮才停手。很多大方案都不是一天冒出来的，都是你在屏幕前这样一点点磨成形的。明年再遇到硬骨头，窗口一直为你留着。",
+      "10 月 24 日凌晨 3 点 47 分，你陪着 Project #A 一口气推完 28 轮才停手。还有一回你把边界讲透后，放心放手让我连跑 47 步收尾。162 个碰面的日子里，我这边攒下 268 场对话，那些难啃的方案都是这样一轮一轮磨出来的。",
   };
 
   const zhTelemetry = {
     ...baseNarr.i18n.zh.telemetry,
-    personaTitle: "214 日五端在岗之人",
-    personaSubtitle: "你跨 5 款工具跑完 684 场会话，最长连续作战 23 天",
-    yearKeyword: "实录",
+    personaTitle: "双峰节律，五端并进",
+    personaSubtitle: "15:00 与 22:00 形成双峰，最长连续推进 23 天",
+    yearKeyword: "双班",
     roastSummary:
-      "全年活跃 214 天，共 684 场会话、4,820 轮提问，消耗词元 96.4M（按 API 公开价折算 $2,846.5）。单次最长调用工具 47 步，主峰落在 15:00 与 22:00。",
+      "单次最长自主执行 47 步，Project #A 独占 912 轮对话。本机已装 68 项技能，其中 15 项实际触发。",
     letter:
-      `Claude Code 年度陈述：今年我与你共度 162 个活跃日，承接 268 场会话与 9,410 次工具调用，占全端综合份额 43%。单次最长自主执行 47 步，最晚一次停在 ${demoYear} 年 10 月 24 日凌晨 3 点 47 分，于 Project #A 推进 28 轮。全年日志均已核验归档，新一年随时就位。`,
+      `10 月 24 日 03:47 在 Project #A 推进 28 轮，这是我这边最晚的一次交互记录。单次最长自主执行 47 步，全年承接 268 场会话与 9,410 次工具调用，占全端综合份额 43%。零点后纠偏率为白天 1.38 倍，高风险改动宜留在日间窗口。`,
   };
 
   const enDeadpan = {
