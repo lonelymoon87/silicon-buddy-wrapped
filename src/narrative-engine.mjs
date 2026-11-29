@@ -790,7 +790,7 @@ function hasHourInText(text, h) {
   const hr12 = hr === 0 ? 12 : hr > 12 ? hr - 12 : hr;
   const candidates = [String(hr), String(hr).padStart(2, "0"), String(hr12)];
   const pat = candidates.map(escapeRe).join("|");
-  return new RegExp(`(?:${pat})\\s*(?::\\d{2}|点|时|a\\.m\\.|p\\.m\\.|am|pm)|${hr === 0 ? "零点|凌晨|midnight" : "$^"}`, "i").test(text);
+  return new RegExp(`(?:^|[^\\d])(?:${pat})\\s*(?::\\d{2}|点|时|a\\.m\\.|p\\.m\\.|am|pm)|${hr === 0 ? "零点|凌晨|midnight" : "$^"}`, "i").test(text);
 }
 
 function detectUsedAngles(coverText, slots, evidence) {
@@ -1705,7 +1705,7 @@ function sanitizeTextInPlace(raw, lang, tone) {
   s = s
     .replace(DUP_PROJECT_NOUN_ZH_RE, (match, alias, offset, full) => {
       const after = full.slice(offset + match.length);
-      return /^[\u4E00-\u9FFF]/.test(after) ? `${alias} ` : alias;
+      return /^[\u4E00-\u9FFF\w]/.test(after) ? `${alias} ` : alias;
     })
     .replace(DUP_PROJECT_NOUN_EN_RE, "$1");
   const dedupedProjectNoun = s !== beforeNoun;

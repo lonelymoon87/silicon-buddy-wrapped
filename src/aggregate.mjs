@@ -623,7 +623,6 @@ function computeSenderDossier({
   allSessions,
   allEvents,
   hashToAlias,
-  sessionTurnLookup,
   effectiveTz,
   totalSessions,
   totalUsd,
@@ -638,9 +637,11 @@ function computeSenderDossier({
 
   const sessionProjectLookup = new Map();
   const sessionDateLookup = new Map();
+  const senderSessionTurnLookup = new Map();
   const allSenderDates = new Set();
 
   for (const s of senderSessions) {
+    if (s.id) senderSessionTurnLookup.set(s.id, s.userTurns || 1);
     if (s.id && s.projectHash) sessionProjectLookup.set(s.id, s.projectHash);
     if (s.startedAt) {
       const dk = toLocalDateKey(s.startedAt, effectiveTz);
@@ -677,7 +678,7 @@ function computeSenderDossier({
 
     if (zp.hour >= 0 && zp.hour < 5) {
       const depthScore = zp.hour * 60 + zp.minute;
-      const turnsInSession = (ev.sessionId && sessionTurnLookup?.get(ev.sessionId)) || 1;
+      const turnsInSession = (ev.sessionId && senderSessionTurnLookup.get(ev.sessionId)) || 1;
       if (
         !ownLatestCandidate ||
         depthScore > ownLatestCandidate.depthScore ||
@@ -1539,7 +1540,6 @@ export function aggregateResults(
     allSessions,
     allEvents,
     hashToAlias,
-    sessionTurnLookup,
     effectiveTz,
     totalSessions: allSessions.length,
     totalUsd: apiEquivalentUSD,

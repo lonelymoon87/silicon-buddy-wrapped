@@ -2196,6 +2196,40 @@ test("Copy architecture overhaul: senderDossier isolation, buildNarrativeInput w
   assert.deepEqual(diskTrap.senderDossier, trapSummary.senderDossier, "stripSummaryForDisk must preserve senderDossier cleanly");
   assert.ok(diskTrap.sbti && diskTrap.notableDays && diskTrap.eval && diskTrap.insights[0]?.factZh, "summary.json must keep sbti, notableDays, eval, and insights[].factZh intact");
 
+  // 1b. Cross-tool sessionId collision must NOT leak rival userTurns into senderDossier.ownLatestNight.turnsInSession
+  const sharedSidSummary = aggregateResults(
+    [
+      {
+        harness: "claude",
+        detected: true,
+        sessions: [
+          { id: "shared-sid-1", harness: "claude", startedAt: makeTs("2026-06-01T02:15:00+08:00"), userTurns: 5, assistantTurns: 5, toolCalls: 10, maxConsecutiveTools: 3, projectHash: "hash-a" },
+          { id: "cl-other", harness: "claude", startedAt: makeTs("2026-06-02T10:00:00+08:00"), userTurns: 90, assistantTurns: 90, toolCalls: 40, maxConsecutiveTools: 5, projectHash: "hash-a" },
+        ],
+        events: [
+          { ts: makeTs("2026-06-01T02:15:00+08:00"), role: "user", harness: "claude", sessionId: "shared-sid-1", projectHash: "hash-a" },
+        ],
+        tokenRecords: [],
+      },
+      {
+        harness: "codex",
+        detected: true,
+        sessions: [
+          { id: "shared-sid-1", harness: "codex", startedAt: makeTs("2026-06-01T14:00:00+08:00"), userTurns: 77, assistantTurns: 77, toolCalls: 10, maxConsecutiveTools: 3, projectHash: "hash-b" },
+        ],
+        events: [],
+        tokenRecords: [],
+      },
+    ],
+    { year: "2026", timeZone: "Asia/Shanghai" }
+  );
+  assert.equal(sharedSidSummary.harnesses[0].id, "claude");
+  assert.equal(
+    sharedSidSummary.senderDossier?.ownLatestNight?.turnsInSession,
+    5,
+    "senderDossier.ownLatestNight.turnsInSession must read strictly from senderSessions even on cross-tool sessionId collision"
+  );
+
   // 2. Light / steady user insights (steady_daytime_cadence + light_quick_lookup)
   const lightSessions = [];
   const lightEvents = [];
@@ -2321,8 +2355,8 @@ test("Copy architecture overhaul: senderDossier isolation, buildNarrativeInput w
       zh: {
         fieldnotes: {
           personaTitle: "盯紧主线，逐日推进",
-          personaSubtitle: "在 Project #A 项目里连续推进了 23 天",
-          coverObservation: "你在 Project #A 仓库投入了 912 轮。另一边 Project #B 工程只碰了几天。",
+          personaSubtitle: "在 Project #A 项目23天连更，从不间断",
+          coverObservation: "你在 Project #A 仓库912轮持续投入。另一边 Project #B 工程只碰了几天。",
           closingNote: "10 月 24 日凌晨，你在 Project #A 项目里和我拉扯了 28 轮，之后 Project #B 代码库也顺手收尾了。",
           letterSign: "Claude Code · 深夜搭子",
         },
@@ -2337,8 +2371,8 @@ test("Copy architecture overhaul: senderDossier isolation, buildNarrativeInput w
     },
   };
   const dupLint = lintAndNormalizeNarrative(dupRaw, demo.summary);
-  assert.equal(dupLint.narrative.i18n.zh.fieldnotes.personaSubtitle, "在 Project #A 里连续推进了 23 天");
-  assert.equal(dupLint.narrative.i18n.zh.fieldnotes.roastSummary, "你在 Project #A 投入了 912 轮。另一边 Project #B 只碰了几天。");
+  assert.equal(dupLint.narrative.i18n.zh.fieldnotes.personaSubtitle, "在 Project #A 23天连更，从不间断");
+  assert.equal(dupLint.narrative.i18n.zh.fieldnotes.roastSummary, "你在 Project #A 912轮持续投入。另一边 Project #B 只碰了几天。");
   assert.equal(dupLint.narrative.i18n.zh.fieldnotes.letter, "10 月 24 日凌晨，你在 Project #A 里和我拉扯了 28 轮，之后 Project #B 也顺手收尾了。");
   assert.equal(dupLint.narrative.i18n.en.fieldnotes.personaSubtitle, "23 straight days inside Project #A");
   assert.equal(dupLint.narrative.i18n.en.fieldnotes.roastSummary, "You spent 912 turns in Project #A. Meanwhile Project #B stayed light.");
@@ -2352,8 +2386,12 @@ test("Copy architecture overhaul: senderDossier isolation, buildNarrativeInput w
     options: { privacyMode: "redact" },
   });
   assert.ok(
-    vmDupRedactZh.persona.roast.includes("头号项目") && !vmDupRedactZh.persona.roast.includes("头号项目项目") && !vmDupRedactZh.persona.roast.includes("头号项目仓库"),
-    `Redact ZH prose must never double-noun: ${vmDupRedactZh.persona.roast}`
+    vmDupRedactZh.persona.subtitle.includes("头号项目") && !vmDupRedactZh.persona.subtitle.includes("Project #A"),
+    `Adjacent digits after stripped ZH project noun must still redact cleanly: ${vmDupRedactZh.persona.subtitle}`
+  );
+  assert.ok(
+    vmDupRedactZh.persona.roast.includes("头号项目") && !vmDupRedactZh.persona.roast.includes("Project #A") && !vmDupRedactZh.persona.roast.includes("头号项目项目") && !vmDupRedactZh.persona.roast.includes("头号项目仓库"),
+    `Redact ZH prose must never double-noun or leak Project #A: ${vmDupRedactZh.persona.roast}`
   );
   assert.ok(
     vmDupRedactZh.letter.text.includes("头号项目") && !vmDupRedactZh.letter.text.includes("头号项目项目"),
