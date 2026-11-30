@@ -1037,12 +1037,21 @@ function vidDrawFrame(ctx, kit, t) {
   return idx;
 }
 
-function vidCardSubtitle(cardId, M) {
+function vidCoverCaption(p, maxChars) {
+  const raw = String(p?.subtitle || p?.title || "").trim();
+  if (raw) {
+    const chars = Array.from(raw);
+    return chars.length > maxChars ? `${chars.slice(0, maxChars - 1).join("").trimEnd()}…` : raw;
+  }
+  return firstSentenceOf(p?.roast, maxChars);
+}
+
+export function vidCardSubtitle(cardId, M) {
   const p = M.persona;
   const isYearPeriod = !M.period?.mode || M.period.mode === "year";
   if (M.isEn) {
     switch (cardId) {
-      case "cover": return p.subtitle || firstSentenceOf(p.roast, 92) || p.title;
+      case "cover": return vidCoverCaption(p, 96);
       case "bento": return M.bento.caption || `${M.receipt.heroNum} tokens · ${M.bento.ticker}`;
       case "receipt": return M.receipt.caption || `${M.receipt.heroNum} tokens used · ${M.receipt.badge}`;
       case "stack": return M.stack.caption || `${M.arena.count} local agents · #1 ${M.models.lead?.model || M.arena.lead}`;
@@ -1065,7 +1074,7 @@ function vidCardSubtitle(cardId, M) {
     }
   }
   switch (cardId) {
-    case "cover": return p.subtitle || firstSentenceOf(p.roast, 44) || p.title;
+    case "cover": return vidCoverCaption(p, 44);
     case "bento": return M.bento.caption || `${M.receipt.heroNum} 词元 · ${M.bento.ticker}`;
     case "receipt": return M.receipt.caption || `消耗 ${M.receipt.heroNum} 词元，${M.receipt.badge}`;
     case "stack": return M.stack.caption || `${M.arena.count} 款搭子 · 主力 ${M.models.lead?.model || M.arena.lead}`;

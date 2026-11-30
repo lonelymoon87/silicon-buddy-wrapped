@@ -1961,16 +1961,17 @@ export const ART_THEME_RENDERERS = {
       coverBandExtraClass: " is-guofeng",
       coverBandWidth: 496,
       useVerticalSlip(M) {
-        return !M.isEn && Boolean(M.persona?.subtitle);
+        return !M.isEn && Boolean(String(M.persona?.subtitle || "").trim());
       },
       renderCoverIdentity(M, ownerHtml) {
-        if (M.isEn || !M.persona?.subtitle) return null;
+        const sub = String(M.persona?.subtitle || "").trim();
+        if (M.isEn || !sub) return null;
         return `<div class="cv-id is-guofeng-split">
           <div class="cv-id-main">
             ${ownerHtml}
             <h1 class="cv-title">${escHtml(M.persona.title)}</h1>
           </div>
-          <div class="cv-slip" aria-label="副题签条"><span>${escHtml(M.persona.subtitle)}</span></div>
+          ${sub ? `<div class="cv-slip" aria-label="副题签条"><span>${escHtml(sub)}</span></div>` : ""}
         </div>`;
       },
       renderReceiptFooter(M, renderSquareSealFn) {

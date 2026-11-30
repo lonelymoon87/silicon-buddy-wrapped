@@ -138,33 +138,30 @@ Write **only the user's primary language** (`zh` OR `en`) across the **3 voices*
 
 **Slot Contracts & Creative Direction (strict structural boundaries — zero templates, zero boilerplate):**
 
-1. **Card 01 Cover (`personaTitle`, `personaSubtitle`, `coverObservation`, `yearKeyword`) — 4 non-redundant slots across 2 angles.**
-   - Address `你` / `you` about actual working habits (Card 01 is a **work snapshot**, not a personality archetype — Card 02 already covers SBTI personality labels).
-   - **Angle #1 (`personaTitle` + `personaSubtitle`)**:
-     - `personaTitle`: **6–12 ZH chars** (or **3–6 EN words**), subjectless action or fact snapshot. No persona nicknames, no identity/role suffixes, and no digits duplicating the 3 big bottom stat tiles (total sessions, active days, tokens).
-     - `personaSubtitle`: **14–22 ZH chars** (or **8–14 EN words**), **one natural spoken sentence** delivering the 1–2 concrete numbers behind `personaTitle`. It must read cleanly in 1-line Bento, Palace Red vertical scroll slips, and Video opening subtitles — no machine timestamps, hashes, or dot/pipe-separated telemetry strings.
-   - **Angle #2 (`coverObservation`)**:
-     - **MUST switch to a second independent signal** — strictly zero number or metric overlap with `personaTitle` + `personaSubtitle`.
-     - Strictly **2 concise sentences**, **36–56 ZH chars** (or **20–34 EN words**) so it fits Card 01's 3-line box with zero truncation. For light or regular profiles, state the steady daytime or quick-lookup cadence plainly without forcing drama.
-   - **`yearKeyword`**: **2 crisp ZH chars** (or **2–6 UPPERCASE EN letters**), chosen *after* drafting the cover — a concrete action or state word matching that snapshot, avoiding office-attendance or bureaucratic log words.
+1. **Card 01 Cover (`personaTitle`, `coverObservation`, `yearKeyword` — omit `personaSubtitle`) — 3 clean editorial slots.**
+   - Address `你` / `you` directly about actual working habits (Card 01 is a **work snapshot** — Card 01's SBTI ticket banner and Card 02 already handle short persona tags).
+   - **`personaTitle`**: **One complete, natural, vivid spoken sentence centered on `你` / `you`** (**14–26 ZH chars** / **9–16 EN words**) that clearly expresses the user's real habit or rhythm in plain human language — like a sharp magazine cover sentence. Never write an artificial 6-char slogan, an identity nickname, a predicate-less fragment, or a telegraphic two-number ledger. Include a number only if it makes the sentence naturally sharper.
+   - **Omit `personaSubtitle`** — do not emit a redundant subtitle line (Card 01's SBTI ticket banner already carries the short persona label).
+   - **`coverObservation`**: **2–3 natural, flowing sentences** (**40–62 ZH chars** / **22–38 EN words**, fitting Card 01's 3-line box without truncation) that expand, substantiate, or contrast `personaTitle` with concrete facts and numbers from `evidence[]` without repeating the headline verbatim. For light or regular profiles, state the steady daytime or quick-lookup cadence plainly without forcing drama.
+   - **`yearKeyword`**: **2 crisp ZH chars** (or **2–6 UPPERCASE EN letters**), chosen *after* drafting the cover to fit its specific mood or action — avoid office-attendance words and avoid reflexively reusing generic streak clichés.
    - **Across the 3 voices**: Give the default voice (`fieldnotes`) the strongest truth first. All 3 voices may share the strongest evidence with genuinely distinct tone and syntax, or vary naturally when ≥2 strong signals exist — never downgrade any voice to weak filler just to force 3 different angles.
-2. **Card 09 Letter (`closingNote`, `letterSign`) — grounded single-source note from `senderDossier.senderName`.**
+2. **Card 09 Letter (`closingNote`, `letterSign`) — grounded single-scene note from `senderDossier.senderName`.**
    - Switch to 1st person (`我` / `I` = `senderDossier.senderName`) talking directly to `你` / `you`. Skip opening salutations in both ZH and EN (Card 09's header already displays sender and recipient).
-   - **Anchor strictly in `senderDossier`** (`longestSession`, `ownPeakDay`, `ownLatestNight`, `firstMetDate`, `rivalSplit`, plus `senderDossier`'s own session/day/tool counts). **Zero cross-field stitching** from global multi-tool `totals` or another harness's events/metrics. If `senderDossier.ownLatestNight` is `null`, never claim late-night work in the letter.
-   - **Never open with a full-year session/day recap.** Open directly inside one concrete single-source scene or tool-split observation from `senderDossier`.
-   - **Target 90–130 ZH chars** (or **50–80 EN words**), **3–4 natural sentences** filling 4–5 stationery lines cleanly.
-   - **Never close with customer-service promises or future-availability clichés** — end on a specific habit note grounded in the data.
+   - **Anchor strictly in `senderDossier`** (`longestSession`, `ownPeakDay`, `ownLatestNight`, `firstMetDate`, `rivalSplit`, plus `senderDossier`'s own session/day/tool counts). **Zero cross-field stitching** from global multi-tool `totals` or another harness's events/metrics. If `senderDossier.ownLatestNight` is `null`, never imply late-night sessions in the letter.
+   - **Single-scene rule (CRITICAL)**: Pick **at most ONE** specific dated moment (or one clear tool-split contrast) from `senderDossier` and linger on it — **never list `longestSession`, `ownPeakDay`, and `ownLatestNight` back-to-back as a multi-date audit log**, and never open with a full-year session/day recap.
+   - Give the letter natural rhythm (起承转合 — open in the moment, widen to your shared cadence, close with a personal habit observation grounded in the data): **95–140 ZH chars** (or **55–85 EN words**), **3–4 natural sentences** filling 4–5 stationery lines cleanly.
+   - **Never close with customer-service promises or future-availability clichés** — end on a specific, personal habit note grounded in the data.
    - **Bare project aliases only**: write bare `Project #A` (never attach a project/repo noun immediately after it — privacy mode replaces `Project #A` with a full noun phrase).
-   - `letterSign`: `${senderDossier.senderName} · <4–6 ZH char / 2–3 EN word role tag>` — **never append dates or years** (Card 09 prints the date line separately underneath).
-3. **3 distinct voices (tone & syntax across all slots; 1st person applies ONLY to Card 09 `closingNote`):**
-   - **`fieldnotes`（搭子手记 / Field Notes）**: 温和克制的私信手记质感，细节落在具体日期与动作上；Card 01 简练白描，Card 09 以「我」对「你」娓娓道来、留有温度但不煽情。(EN: understated personal collaborator's note — grounded in concrete dates and actions upfront, closing Card 09 with genuine warmth and restraint.)
-   - **`telemetry`（年度实录 / Activity Log）**: 冷静精准的客观叙事，用短句、确切数字和日期推进，少用形容词、不用感叹号；Card 09 以「我」对「你」做干练克制的事实回顾。(EN: crisp, steady on-the-record prose — short declarative clauses, exact numbers and dates, minimal adjectives, zero exclamation marks.)
+   - `letterSign`: `${senderDossier.senderName} · <short natural tag>` (4–6 ZH chars / 2–3 EN words) — **never append dates or years** (Card 09 prints the date line separately underneath).
+3. **3 genuinely distinct voices (tone & syntax across all slots; 1st person applies ONLY to Card 09 `closingNote`):**
+   - **`fieldnotes`（搭子手记 / Field Notes）**: 温和克制的私信手记质感，用自然人话勾勒具体节奏与动作；Card 01 像一段贴近日常的杂志封面白描，Card 09 以「我」对「你」娓娓道来、有起承转合、留有温度但不煽情。(EN: understated personal collaborator's note — natural editorial voice upfront, closing Card 09 with grounded warmth and restraint.)
+   - **`telemetry`（年度实录 / Activity Log）**: 冷静精准的客观叙事，用短句、确切数字和日期推进，少用形容词、不用感叹号，保持干净的观察实录质感而非公文口吻；Card 09 以「我」对「你」做干练克制的单场景事实回顾。(EN: crisp, steady on-the-record prose — clean declarative clauses, exact numbers and dates, minimal adjectives, zero exclamation marks, never bureaucratic filing jargon.)
    - **`deadpan`（冷面吐槽 / Deadpan）**: 平淡冷峻的反差幽默，靠真实数据落差制造笑点、损而不伤；Card 09 保持干脆利落的冷面收束。(EN: dry comedic understatement — let real numerical contrasts carry the wit without hostility, keeping Card 09 brisk and deadpan.)
 4. **Accuracy & style guardrails:**
    - Never invent numbers and honor each `evidence[].allowedClaim`. `apiEquivalentUSD` is an **API-rate estimate** (never actual spend or savings). `oneShotSessions` only means 1 user turn (never guess why the chat ended).
    - Write natural spoken prose: skip em-dashes (`——`/`—`), corporate buzzwords, and inflated AI clichés.
    - In Mode D, strictly avoid repeating anything in `rewriteBlacklist` (`usedTitles`, `usedKeywords`, `usedAngles`).
-   - Do **not** write `cardCaptions` (story cards intentionally omit bottom commentary).
+   - Do **not** write `personaSubtitle` or `cardCaptions` (Card 01 uses a single editorial cover sentence; story cards intentionally omit bottom commentary).
 
 Write `$HOME/.silicon-buddy-wrapped/narrative.json` (do NOT inspect `<SKILL_DIR>/src/` files):
 
@@ -177,21 +174,20 @@ Write `$HOME/.silicon-buddy-wrapped/narrative.json` (do NOT inspect `<SKILL_DIR>
   "i18n": {
     "zh": {
       "fieldnotes": {
-        "yearKeyword": "<2 ZH chars / 2-6 UPPERCASE EN letters; concrete action/state word picked after drafting Cover>",
-        "personaTitle": "<6-12 ZH chars / 3-6 EN words; subjectless action/fact snapshot on Angle #1; no identity suffixes or big-tile stat repeats>",
-        "personaSubtitle": "<14-22 ZH chars / 8-14 EN words; one natural spoken sentence with 1-2 numbers backing personaTitle>",
-        "coverObservation": "<36-56 ZH chars / 20-34 EN words; strictly 2 concise sentences on Angle #2 with zero number overlap with Title+Subtitle>",
-        "closingNote": "<90-130 ZH chars / 50-80 EN words; 3-4 sentences in senderDossier.senderName 1st person; no recap opener, no customer-service closer, no salutation>",
-        "letterSign": "<senderDossier.senderName · 4-6 ZH char or 2-3 EN word role tag; no dates>"
+        "yearKeyword": "<2 ZH chars / 2-6 UPPERCASE EN letters; picked after drafting Cover to fit its mood/action>",
+        "personaTitle": "<14-26 ZH chars / 9-16 EN words; one complete spoken sentence centered on 你/you; no slogans, nicknames, or fragments>",
+        "coverObservation": "<40-62 ZH chars / 22-38 EN words; 2-3 flowing sentences expanding or contrasting personaTitle with concrete evidence[] facts>",
+        "closingNote": "<95-140 ZH chars / 55-85 EN words; 3-4 sentences in senderDossier.senderName 1st person; AT MOST ONE dated moment, natural 起承转合, no recap opener or customer-service closer>",
+        "letterSign": "<senderDossier.senderName · short natural tag; no dates>"
       },
-      "telemetry": { "...same 6 fields — crisp declarative metrics, minimal adjectives, zero exclamation marks..." },
-      "deadpan": { "...same 6 fields — dry comedic contrast and brisk deadpan phrasing..." }
+      "telemetry": { "...same 5 fields — crisp declarative metrics, minimal adjectives, zero exclamation marks, no bureaucratic filing tone..." },
+      "deadpan": { "...same 5 fields — dry comedic contrast and brisk deadpan phrasing..." }
     }
   }
 }
 ```
 
-*(Step 4 `--html` runs a light non-destructive sanitizer: it cleans stray punctuation, duplicate project nouns, and legacy salutations in-place without discarding or truncating your prose, fills missing slots from built-in fallback, and only falls back `closingNote` on hard multi-tool session misattribution.)*
+*(Step 4 `--html` runs a light non-destructive sanitizer: it cleans stray punctuation, duplicate project nouns, and legacy salutations in-place without discarding or truncating your prose, preserves omitted `personaSubtitle` cleanly for single-statement covers without backfilling, fills missing required slots from built-in fallback, and only falls back `closingNote` on hard multi-tool session misattribution.)*
 
 ### Step 4: Build & Open the Portable Single-File Offline HTML
 

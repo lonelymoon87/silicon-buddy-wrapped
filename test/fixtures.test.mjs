@@ -2443,3 +2443,270 @@ test("Copy architecture overhaul: senderDossier isolation, buildNarrativeInput w
   const modeDSec = skillMd.match(/##\s+Mode D[\s\S]*?(?=\n##\s+|$)/);
   assert.ok(modeDSec && modeDSec[0].includes("--narrative-input") && modeDSec[0].includes("--prior"), "SKILL.md Mode D must refresh narrative-input.json via --narrative-input --prior");
 });
+
+test("Single-statement editorial cover & cand-c letter: no subtitle backfill, legacy compat, Palace Red slip guard, Canvas exports, video caption, and SKILL.md", async () => {
+  const {
+    CANONICAL_TONES,
+    buildControlledDefaultNarrative,
+    lintAndNormalizeNarrative,
+  } = await import("../src/narrative-engine.mjs");
+  const {
+    SKIN_IDS,
+    getCoverTitleMeta,
+    getThemeHooks,
+    renderCardToCanvas,
+    renderLongReceiptCanvas,
+    renderMomentsPosterCanvas,
+    renderWideBentoCanvas,
+  } = await import("../src/web/export.js");
+  await import("../src/web/themes-art.js");
+  const { vidCardSubtitle } = await import("../src/web/video.js");
+
+  const demo = buildDemoBundle();
+
+  // 1. Built-in fallback & demo covers emit single-statement title + empty subtitle across all 3 voices & ZH/EN
+  const freshDef = buildControlledDefaultNarrative(demo.summary);
+  for (const [label, narr] of [
+    ["fallback", freshDef],
+    ["demo", demo.narrative],
+  ]) {
+    for (const lang of ["zh", "en"]) {
+      for (const tone of CANONICAL_TONES) {
+        const slot = narr.i18n[lang][tone];
+        assert.equal(slot.personaSubtitle, "", `${label}.${lang}.${tone}.personaSubtitle must be empty`);
+        assert.ok(slot.personaTitle && !slot.personaTitle.includes("之人") && !slot.personaTitle.includes("档案"), `${label}.${lang}.${tone}.personaTitle must stay natural`);
+        const meta = getCoverTitleMeta(slot.personaTitle, slot.personaSubtitle, lang === "en");
+        assert.equal(meta.isStatement, true, `${label}.${lang}.${tone} cover should trigger single-statement typography: ${slot.personaTitle}`);
+      }
+    }
+    assert.deepEqual(lintAndNormalizeNarrative(narr, demo.summary).fixes, [], `${label} narrative must pass sanitizer with 0 fixes`);
+  }
+
+  // 2. lintAndNormalizeNarrative & buildViewModel NEVER silently backfill personaSubtitle from legacy fallback when Agent supplies personaTitle
+  const legacySummary = structuredClone(demo.summary);
+  legacySummary.defaultNarrative.i18n.zh.fieldnotes.personaSubtitle = "旧版副标题不该被静默回填";
+  legacySummary.defaultNarrative.i18n.en.fieldnotes.personaSubtitle = "Legacy subtitle must never leak back";
+
+  const singleStatementRaw = {
+    source: "agent-crafted",
+    defaultLang: "zh",
+    defaultTone: "fieldnotes",
+    i18n: {
+      zh: {
+        fieldnotes: {
+          yearKeyword: "理顺",
+          personaTitle: "你习惯在下午两点前后坐下来，把手头的事一件件理顺。",
+          coverObservation: "214 个活跃日里，你把 912 轮对话留在 Project #A。五款本机工具轮流上阵，手里的主线一直没偏。",
+          closingNote: "10 月 24 日凌晨 3 点 47 分，你还在 Project #A 里和我一口气推完 28 轮才收手。前后 162 天里我接了你 268 场会话，那些难啃的改动都是这样一轮一轮磨出来的。",
+          letterSign: "Claude Code · 深夜搭子",
+        },
+        telemetry: {
+          yearKeyword: "双班",
+          personaTitle: "你的一天有两次开工，一次在午后，一次在快要睡下之前。",
+          personaSubtitle: "",
+          coverObservation: "累计活跃 214 天、684 场会话。单次最长自主执行 47 步，Project #A 独占 912 轮。",
+          closingNote: "10 月 24 日 03:47 在 Project #A 连续推进 28 轮，这是我这边最晚的一次记录。",
+          letterSign: "Claude Code · 主力引擎",
+        },
+      },
+      en: {
+        fieldnotes: {
+          yearKeyword: "STEADY",
+          personaTitle: "Your workday runs two shifts, one at 3 PM and a second at 10 PM.",
+          coverObservation: "You showed up on 214 active days across 5 local tools. Most of your depth stayed in Project #A.",
+          closingNote: "At 3:47 AM on Oct 24 we pushed 28 turns together inside Project #A before calling it a night.",
+          letterSign: "Claude Code · Night Partner",
+        },
+      },
+    },
+  };
+
+  const lintSingle = lintAndNormalizeNarrative(singleStatementRaw, legacySummary);
+  assert.equal(lintSingle.narrative.i18n.zh.fieldnotes.personaSubtitle, "", "Omitted personaSubtitle must stay empty when personaTitle is supplied");
+  assert.equal(lintSingle.narrative.i18n.zh.telemetry.personaSubtitle, "", "Explicit empty personaSubtitle must stay empty");
+  assert.equal(lintSingle.narrative.i18n.en.fieldnotes.personaSubtitle, "", "EN omitted personaSubtitle must stay empty");
+
+  // Direct buildViewModel against legacySummary (even with un-linted raw narrative) must ALSO avoid legacy subtitle backfill
+  const vmDirectSingleZh = buildViewModel({ summary: legacySummary, narrative: singleStatementRaw, lang: "zh", tone: "fieldnotes", theme: "guofeng" });
+  assert.equal(vmDirectSingleZh.persona.subtitle, "", "resolveNarrative must not backfill legacy personaSubtitle onto single-statement cover");
+  const vmDirectSingleEn = buildViewModel({ summary: legacySummary, narrative: singleStatementRaw, lang: "en", tone: "fieldnotes", theme: "receipt" });
+  assert.equal(vmDirectSingleEn.persona.subtitle, "", "EN resolveNarrative must not backfill legacy personaSubtitle");
+
+  // Legacy narrative WITH explicit non-empty personaSubtitle remains 100% backwards-compatible
+  const legacyNarrRaw = {
+    defaultLang: "zh",
+    i18n: {
+      zh: {
+        fieldnotes: {
+          personaTitle: "白昼起笔，深夜返场",
+          personaSubtitle: "下午 3 点开工——晚上 10 点又回来返场",
+          coverObservation: "五款工具并肩推进，主线集中在 Project #A。",
+          closingNote: "今年我在你这边接了 268 场会话。",
+        },
+      },
+    },
+  };
+  const lintLegacy = lintAndNormalizeNarrative(legacyNarrRaw, demo.summary);
+  assert.equal(lintLegacy.narrative.i18n.zh.fieldnotes.personaSubtitle, "下午 3 点开工，晚上 10 点又回来返场");
+  const vmLegacyGf = buildViewModel({ summary: demo.summary, narrative: lintLegacy.narrative, lang: "zh", tone: "fieldnotes", theme: "guofeng" });
+  assert.equal(vmLegacyGf.persona.subtitle, "下午 3 点开工，晚上 10 点又回来返场");
+
+  // 3. Palace Red (guofeng) HTML omits .cv-slip when personaSubtitle === "" and keeps .cv-slip for legacy dual-line narratives
+  const gfHooks = getThemeHooks("guofeng");
+  assert.equal(gfHooks.dom.useVerticalSlip(vmDirectSingleZh), false, "Palace Red must disable vertical slip when subtitle is empty");
+  assert.equal(gfHooks.dom.renderCoverIdentity(vmDirectSingleZh, ""), null, "Palace Red must not render empty .cv-slip container when subtitle is empty");
+  assert.equal(gfHooks.dom.useVerticalSlip(vmLegacyGf), true, "Palace Red must retain vertical slip when legacy subtitle is present");
+  const legacyGfHtml = gfHooks.dom.renderCoverIdentity(vmLegacyGf, "");
+  assert.ok(legacyGfHtml && legacyGfHtml.includes('class="cv-slip"') && legacyGfHtml.includes(vmLegacyGf.persona.subtitle));
+
+  // 4. Video cover caption uses p.title directly when p.subtitle is empty, prefers p.subtitle for legacy narratives, and truncates extreme titles gently
+  assert.equal(vidCardSubtitle("cover", vmDirectSingleZh), vmDirectSingleZh.persona.title, "ZH video cover caption must display single-statement p.title");
+  assert.equal(vidCardSubtitle("cover", vmDirectSingleEn), vmDirectSingleEn.persona.title, "EN video cover caption must display single-statement p.title");
+  assert.equal(vidCardSubtitle("cover", vmLegacyGf), vmLegacyGf.persona.subtitle, "Legacy video cover caption must still prefer p.subtitle");
+  const extremeVm = structuredClone(vmDirectSingleZh);
+  extremeVm.persona.title = "这是一句故意写得非常非常长的测试封面句子用来确认视频字幕在极端长度下只会温和截断而不会溢出画布边界超过四十四字";
+  const extremeCap = vidCardSubtitle("cover", extremeVm);
+  assert.ok(Array.from(extremeCap).length <= 44 && extremeCap.endsWith("…"), `Extreme cover title should truncate gently: ${extremeCap}`);
+
+  // 5. getCoverTitleMeta classification
+  assert.equal(getCoverTitleMeta("深夜八爪鱼", "", false).isStatement, false, "Short custom title without subtitle keeps large headline styling");
+  assert.equal(getCoverTitleMeta("你习惯在下午两点前后坐下来，把手头的事一件件理顺。", "", false).isLongStatement, true);
+  assert.equal(getCoverTitleMeta("白昼起笔，深夜返场", "下午 3 点和晚上 10 点", false).isStatement, false, "Legacy dual-line title keeps legacy sizing");
+
+  // 6. Canvas exporters (Card 01, 9:16 Poster, 16:9 Wide Bento, 58mm Long Receipt) render cleanly across ALL 5 themes × ZH/EN without truncating single-statement headlines
+  const prevDoc = globalThis.document;
+  const prevPath2D = globalThis.Path2D;
+  const makeMockCanvas = () => {
+    const drawnTexts = [];
+    const ctx = {
+      font: "14px sans-serif",
+      fillStyle: "#000",
+      strokeStyle: "#000",
+      lineWidth: 1,
+      globalAlpha: 1,
+      globalCompositeOperation: "source-over",
+      textAlign: "left",
+      textBaseline: "alphabetic",
+      save() {},
+      restore() {},
+      scale() {},
+      translate() {},
+      rotate() {},
+      transform() {},
+      setTransform() {},
+      clip() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      arcTo() {},
+      ellipse() {},
+      quadraticCurveTo() {},
+      bezierCurveTo() {},
+      rect() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      fillRect() {},
+      strokeRect() {},
+      clearRect() {},
+      setLineDash() {},
+      drawImage() {},
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(1, w) * Math.max(1, h) * 4), width: w, height: h }),
+      putImageData() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createPattern: () => ({}),
+      getTransform: () => ({ a: 1, b: 0 }),
+      measureText(str) {
+        const m = String(ctx.font || "").match(/(\d+(?:\.\d+)?)px/);
+        const px = m ? Number(m[1]) : 14;
+        let w = 0;
+        for (const ch of Array.from(String(str ?? ""))) {
+          w += /[\u2E80-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(ch) ? px : px * 0.56;
+        }
+        return { width: w };
+      },
+      fillText(str) {
+        drawnTexts.push(String(str ?? ""));
+      },
+      strokeText(str) {
+        drawnTexts.push(String(str ?? ""));
+      },
+    };
+    return {
+      width: 0,
+      height: 0,
+      _drawnTexts: drawnTexts,
+      getContext: () => ctx,
+    };
+  };
+  globalThis.document = { createElement: () => makeMockCanvas() };
+  globalThis.Path2D = class Path2D {};
+  try {
+    for (const lang of ["zh", "en"]) {
+      const expectedTitle = singleStatementRaw.i18n[lang].fieldnotes.personaTitle;
+      for (const theme of SKIN_IDS) {
+        const state = {
+          summary: demo.summary,
+          narrative: lintSingle.narrative,
+          localLabels: demo.localLabels,
+          lang,
+          tone: "fieldnotes",
+          theme,
+          options: {},
+        };
+        const coverCanvas = renderCardToCanvas("cover", state);
+        const posterCanvas = renderMomentsPosterCanvas(state);
+        const bentoCanvas = renderWideBentoCanvas(state);
+        const receiptCanvas = renderLongReceiptCanvas(state);
+        for (const [kind, cvs] of [
+          ["cover", coverCanvas],
+          ["poster", posterCanvas],
+          ["bento", bentoCanvas],
+          ["receipt", receiptCanvas],
+        ]) {
+          const joined = cvs._drawnTexts.join(lang === "en" ? " " : "");
+          const snippet = expectedTitle.slice(0, 12);
+          assert.ok(joined.includes(snippet), `${kind} (${theme}/${lang}) must draw cover statement`);
+          const titleEndSnippet = expectedTitle.slice(-6);
+          assert.ok(joined.includes(titleEndSnippet), `${kind} (${theme}/${lang}) must NOT truncate single-statement cover title: missing "${titleEndSnippet}"`);
+          assert.ok(
+            !cvs._drawnTexts.some((t) => t.includes(snippet.slice(0, 6)) && t.endsWith("…")),
+            `${kind} (${theme}/${lang}) cover statement line must never end with ellipsis`
+          );
+        }
+      }
+    }
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevPath2D === undefined) delete globalThis.Path2D;
+    else globalThis.Path2D = prevPath2D;
+  }
+
+  // 7. Portable HTML bundle includes all 5 theme .is-statement CSS rules, bumped title maxlength, and valid IIFE JS
+  const portable = buildPortableHtml({ summary: demo.summary, narrative: lintSingle.narrative, localLabels: demo.localLabels });
+  assert.ok(portable.includes(".card-cover .cv-title.is-statement"), "Portable HTML must bundle single-statement cover CSS");
+  for (const theme of ["ink", "acid", "risograph", "guofeng"]) {
+    assert.ok(portable.includes(`html[data-theme="${theme}"] .card-cover .cv-title.is-statement`), `Portable HTML must style .cv-title.is-statement for ${theme}`);
+  }
+  assert.ok(portable.includes('maxlength="36"'), "Custom title input maxlength must accommodate 14-26+ ZH char statements");
+  const scriptMatches = [...portable.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.equal(scriptMatches.length, 1);
+  assert.doesNotThrow(() => new vm.Script(scriptMatches[0][1], { filename: "portable-statement.js" }));
+
+  // 8. SKILL.md single-statement cover + single-scene Card 09 schema & hygiene checks
+  const skillMd = fs.readFileSync(path.resolve(__dirname, "../SKILL.md"), "utf8");
+  assert.ok(skillMd.includes("14–26 ZH chars") && skillMd.includes("9–16 EN words"), "SKILL.md must specify single-statement cover length budget");
+  assert.ok(skillMd.includes("Omit `personaSubtitle`"), "SKILL.md must instruct omitting personaSubtitle");
+  assert.ok(skillMd.includes("at most ONE") && skillMd.includes("multi-date audit log"), "SKILL.md must enforce cand-c single-scene letter rule");
+  assert.ok(!skillMd.includes("年度档案") && !skillMd.includes("签字备案"), "SKILL.md must not include bureaucratic archive framing");
+  const jsonBlockMatch = skillMd.match(/```json\n([\s\S]*?)\n```/);
+  assert.ok(jsonBlockMatch, "SKILL.md must contain a Step 3 JSON schema block");
+  assert.ok(!jsonBlockMatch[1].includes("personaSubtitle"), "SKILL.md JSON schema block must omit personaSubtitle (5 crisp fields per voice)");
+  for (const field of ["yearKeyword", "personaTitle", "coverObservation", "closingNote", "letterSign"]) {
+    assert.ok(jsonBlockMatch[1].includes(`"${field}"`), `SKILL.md JSON schema block must include ${field}`);
+  }
+});

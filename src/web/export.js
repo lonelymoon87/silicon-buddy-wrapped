@@ -717,6 +717,38 @@ export function firstSentenceOf(str, max = 40) {
   return out;
 }
 
+/**
+ * Classifies Card 01 cover titles for single-statement editorial typography.
+ * Visual weight counts CJK/fullwidth chars as 1.0 and Latin/digits/spaces as 0.52.
+ */
+export function getCoverTitleMeta(title = "", subtitle = "", isEn = false) {
+  const s = String(title || "").trim();
+  let cjkChars = 0;
+  let latinChars = 0;
+  let weight = 0;
+  for (const ch of Array.from(s)) {
+    if (/[\u2E80-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(ch)) {
+      cjkChars += 1;
+      weight += 1;
+    } else {
+      latinChars += 1;
+      weight += 0.52;
+    }
+  }
+  const hasSubtitle = Boolean(String(subtitle || "").trim());
+  const isLongHeadline = cjkChars >= 12 || latinChars >= 32 || weight >= 12;
+  const isStatement = !hasSubtitle && isLongHeadline;
+  const isLongStatement = isStatement && (isEn ? weight >= 31 : weight >= 21);
+  return {
+    cjkChars,
+    latinChars,
+    weight: +weight.toFixed(1),
+    hasSubtitle,
+    isStatement,
+    isLongStatement,
+  };
+}
+
 const pad = (n, len) => String(Math.max(0, Math.round(Number(n) || 0))).padStart(len, "0").slice(-len);
 const fmtDate = (d) => String(d || "").replace(/-/g, ".");
 
@@ -954,10 +986,30 @@ const META_NARRATIVE_KEYS = new Set(["i18n", "tones", "cardCaptions", "source", 
 
 function mergeNarratives(fallback = {}, primary = {}) {
   const out = { ...fallback };
-  for (const [k, v] of Object.entries(primary || {})) {
+  const pri = primary || {};
+  const hasPriTitle = Boolean(String(pri.personaTitle || pri.title || "").trim());
+  const priSub =
+    typeof pri.personaSubtitle === "string"
+      ? pri.personaSubtitle.trim()
+      : typeof pri.subtitle === "string"
+        ? pri.subtitle.trim()
+        : null;
+  for (const [k, v] of Object.entries(pri)) {
     if (META_NARRATIVE_KEYS.has(k)) continue;
+    if ((k === "personaSubtitle" || k === "subtitle") && String(v ?? "").trim() === "") {
+      out.personaSubtitle = "";
+      continue;
+    }
     if (v == null || v === "" || (Array.isArray(v) && !v.length)) continue;
     out[k] = v;
+  }
+  if (hasPriTitle && !pri.personaTitle && typeof pri.title === "string") {
+    out.personaTitle = pri.title.trim();
+  }
+  if (hasPriTitle && !priSub) {
+    out.personaSubtitle = "";
+  } else if (priSub && !pri.personaSubtitle) {
+    out.personaSubtitle = priSub;
   }
   out.cardCaptions = {};
   return out;
@@ -1448,8 +1500,8 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     });
   const n = {
     ...redactedNarr,
-    personaTitle: resolveProseAliases(redactedNarr.personaTitle || ""),
-    personaSubtitle: resolveProseAliases(redactedNarr.personaSubtitle || ""),
+    personaTitle: resolveProseAliases(redactedNarr.personaTitle || "").trim(),
+    personaSubtitle: resolveProseAliases(redactedNarr.personaSubtitle || "").trim(),
     roastSummary: resolveProseAliases(redactedNarr.roastSummary || ""),
     letter: resolveProseAliases(redactedNarr.letter || ""),
     highlights: Array.isArray(redactedNarr.highlights) ? redactedNarr.highlights.map(resolveProseAliases) : [],
@@ -3307,33 +3359,69 @@ function paintCover(ctx, pal, M, { f, extra, top, w, lite = 0, anim = null }) {
     y += 17 + G.g(6);
   }
 
-  const titleFs = (spec.id === "ink" ? 29 : useVerticalSlip ? 31 : hasSbti ? 35 : 38) * Math.max(0.84, f);
+  const titleMeta = getCoverTitleMeta(p.title, p.subtitle, M.isEn);
+  const titleMaxLines = titleMeta.isStatement ? 3 : 2;
+  const titleLh = titleMeta.isStatement
+    ? spec.id === "guofeng"
+      ? 1.36
+      : spec.id === "acid"
+        ? 1.28
+        : spec.id === "ink"
+          ? 1.32
+          : 1.34
+    : spec.id === "ink"
+      ? 1.2
+      : 1.18;
+  const baseTitleFs = titleMeta.isStatement
+    ? spec.id === "ink"
+      ? M.isEn
+        ? titleMeta.isLongStatement ? 19.5 : 21
+        : titleMeta.isLongStatement ? 21 : 23
+      : spec.id === "acid"
+        ? M.isEn
+          ? titleMeta.isLongStatement ? 21.5 : 23.5
+          : titleMeta.isLongStatement ? 23.5 : 25.5
+        : spec.id === "guofeng"
+          ? M.isEn
+            ? titleMeta.isLongStatement ? 21.5 : 23.5
+            : titleMeta.isLongStatement ? 23.5 : 25.5
+          : M.isEn
+            ? titleMeta.isLongStatement ? 22 : 24.5
+            : titleMeta.isLongStatement ? 24 : 26
+    : spec.id === "ink"
+      ? 29
+      : useVerticalSlip
+        ? 31
+        : hasSbti
+          ? 35
+          : 38;
+  const titleFs = baseTitleFs * Math.max(titleMeta.isStatement ? 0.86 : 0.84, f);
   const titleY0 = y;
   let titleEndY = y;
   if (spec.id === "ink") {
     if (anim) {
       expAnimWrap(ctx, anim, 0.18, { dy: 16, dur: 0.38 }, () => {
-        titleEndY = termTitlePara(ctx, pal, p.title, x, titleY0, mainW, titleFs, 1.2, 800, 2);
+        titleEndY = termTitlePara(ctx, pal, p.title, x, titleY0, mainW, titleFs, titleLh, 800, titleMaxLines);
       });
       if (titleEndY === titleY0) {
         ctx.save();
         ctx.globalAlpha = 0;
-        titleEndY = termTitlePara(ctx, pal, p.title, x, titleY0, mainW, titleFs, 1.2, 800, 2);
+        titleEndY = termTitlePara(ctx, pal, p.title, x, titleY0, mainW, titleFs, titleLh, 800, titleMaxLines);
         ctx.restore();
       }
     } else {
-      titleEndY = termTitlePara(ctx, pal, p.title, x, titleY0, mainW, titleFs, 1.2, 800, 2);
+      titleEndY = termTitlePara(ctx, pal, p.title, x, titleY0, mainW, titleFs, titleLh, 800, titleMaxLines);
     }
   } else {
-    const dispTitle = ui.uppercaseEn && M.isEn ? p.title.toUpperCase() : p.title;
+    const dispTitle = ui.uppercaseEn && M.isEn && !titleMeta.isStatement ? p.title.toUpperCase() : p.title;
     const drawTitle = () =>
       para(ctx, dispTitle, x, titleY0, mainW, {
         size: titleFs,
-        lh: 1.18,
+        lh: titleLh,
         weight: 900,
         family: spec.fonts.display,
         color: pal.ink,
-        maxLines: 2,
+        maxLines: titleMaxLines,
       });
     if (anim) {
       expAnimWrap(ctx, anim, 0.18, { dy: 18, dur: 0.4 }, () => {
@@ -3386,7 +3474,7 @@ function paintCover(ctx, pal, M, { f, extra, top, w, lite = 0, anim = null }) {
 
   // Prominent full-bleed SBTI Ticket Band with animated mascot sticker
   if (hasSbti) {
-    y += G.g(18);
+    y += G.g(titleMeta.isStatement ? 20 : 18);
     y = drawCoverSbtiTicketBand(ctx, pal, M, y, anim);
   }
 
@@ -5700,11 +5788,29 @@ function paintPoster(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
     });
     y += 18 + G.g(6);
   }
+  const posterTitleMeta = getCoverTitleMeta(p.title, p.subtitle, M.isEn);
   if (spec.id === "ink") {
-    y = termTitlePara(ctx, pal, p.title, x, y, w, 29 * Math.max(0.86, f), 1.22, 800, 3);
+    const posterInkFs = posterTitleMeta.isStatement
+      ? (M.isEn
+          ? posterTitleMeta.isLongStatement ? 19.5 : 21
+          : posterTitleMeta.isLongStatement ? 21 : 23) * Math.max(0.86, f)
+      : 29 * Math.max(0.86, f);
+    y = termTitlePara(ctx, pal, p.title, x, y, w, posterInkFs, posterTitleMeta.isStatement ? 1.32 : 1.22, 800, 3);
   } else {
-    const dispTitle = ui.uppercaseEn && M.isEn ? p.title.toUpperCase() : p.title;
-    y = para(ctx, dispTitle, x, y, w, { size: 34 * Math.max(0.86, f), lh: 1.2, weight: 900, family: spec.fonts.display, color: pal.ink, maxLines: 3 });
+    const dispTitle = ui.uppercaseEn && M.isEn && !posterTitleMeta.isStatement ? p.title.toUpperCase() : p.title;
+    const posterTitleFs = posterTitleMeta.isStatement
+      ? (M.isEn
+          ? posterTitleMeta.isLongStatement ? 22 : 24.5
+          : posterTitleMeta.isLongStatement ? 24 : 26.5) * Math.max(0.86, f)
+      : 34 * Math.max(0.86, f);
+    y = para(ctx, dispTitle, x, y, w, {
+      size: posterTitleFs,
+      lh: posterTitleMeta.isStatement ? 1.32 : 1.2,
+      weight: 900,
+      family: spec.fonts.display,
+      color: pal.ink,
+      maxLines: 3,
+    });
   }
   if (p.subtitle && lite < 3) {
     y += G.g(6);
@@ -6014,17 +6120,39 @@ function paintWideBento(ctx, pal, M) {
   ly += 76;
 
   // Persona title + subtitle
+  const bentoTitleMeta = getCoverTitleMeta(p.title, p.subtitle, M.isEn);
   if (spec.id === "ink") {
-    ly = termTitlePara(ctx, pal, p.title, x0, ly, lw, 23, 1.22, 800, 2);
+    const bentoInkFs = bentoTitleMeta.isStatement
+      ? M.isEn
+        ? bentoTitleMeta.isLongStatement ? 16.5 : 18
+        : bentoTitleMeta.isLongStatement ? 17.5 : 19
+      : 23;
+    ly = termTitlePara(
+      ctx,
+      pal,
+      p.title,
+      x0,
+      ly,
+      lw,
+      bentoInkFs,
+      bentoTitleMeta.isStatement ? 1.28 : 1.22,
+      800,
+      bentoTitleMeta.isStatement ? 3 : 2
+    );
   } else {
-    const dispTitle = ui.uppercaseEn && M.isEn ? p.title.toUpperCase() : p.title;
+    const dispTitle = ui.uppercaseEn && M.isEn && !bentoTitleMeta.isStatement ? p.title.toUpperCase() : p.title;
+    const bentoTitleFs = bentoTitleMeta.isStatement
+      ? M.isEn
+        ? bentoTitleMeta.isLongStatement ? 18 : 20
+        : bentoTitleMeta.isLongStatement ? 19 : 21
+      : 25;
     ly = para(ctx, dispTitle, x0, ly, lw, {
-      size: 25,
-      lh: 1.2,
+      size: bentoTitleFs,
+      lh: bentoTitleMeta.isStatement ? 1.3 : 1.2,
       weight: 900,
       family: spec.fonts.display,
       color: pal.ink,
-      maxLines: 2,
+      maxLines: bentoTitleMeta.isStatement ? 3 : 2,
     });
   }
   if (p.subtitle) {
@@ -6516,13 +6644,19 @@ function paintLongReceipt(ctx, pal, M, { dry = false } = {}) {
     });
   }
   y += 19;
+  const receiptTitleMeta = getCoverTitleMeta(p.title, p.subtitle, M.isEn);
+  const receiptTitleFs = receiptTitleMeta.isStatement
+    ? M.isEn
+      ? receiptTitleMeta.isLongStatement ? 14 : 15.5
+      : receiptTitleMeta.isLongStatement ? 15.5 : 17
+    : 21;
   y = para(ctx, p.title, x, y, w - 72, {
-    size: 21,
-    lh: 1.24,
+    size: receiptTitleFs,
+    lh: receiptTitleMeta.isStatement ? 1.34 : 1.24,
     weight: 900,
     family: SERIF,
     color: pal.ink,
-    maxLines: 3,
+    maxLines: receiptTitleMeta.isStatement ? 4 : 3,
     dry,
   });
   if (p.subtitle) {

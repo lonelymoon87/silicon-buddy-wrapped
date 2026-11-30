@@ -439,68 +439,74 @@ export function buildDemoBundle() {
 
   const zhDeadpan = {
     ...baseNarr.i18n.zh.deadpan,
-    personaTitle: "白昼起笔，深夜返场",
-    personaSubtitle: "下午 3 点打响第一枪，晚上 10 点又回来返场",
+    personaTitle: "你的一天有两次开工，一次在下午三点，一次在夜里十点。",
+    personaSubtitle: "",
     yearKeyword: "连轴",
     roastSummary:
-      "你装了 68 个技能，实际只叫出来 15 个。不少窗口问完一句就收，唯独 Project #A 磨了 912 轮。",
+      "本机装了 68 个技能，常被点名的只有 15 个。不少窗口问完一句就收，唯独 Project #A 磨了 912 轮。",
     letter:
-      "10 月 24 日凌晨 3 点 47 分，你还在 Project #A 里和我拉扯 28 轮。最省心那次你扔完需求就放手让我连跑 47 步，全程连个标点没插。可零点后你的返工率是白天的 1.38 倍，下回要动大手术，拜托赶在晚饭前开窗。",
+      "10 月 24 日凌晨 3 点 47 分，你还在 Project #A 里和我拉扯 28 轮，最省心那段直接放手让我连跑 47 步。我这边 162 天接了你 268 场会话，日常活全往我这儿丢，Codex 那边倒也分走了 196 场。可零点后你的返工率是白天的 1.38 倍，下回动大手术，拜托赶在晚饭前开窗。",
+    letterSign: "Claude Code · 头号主力",
   };
 
   const zhFieldnotes = {
     ...baseNarr.i18n.zh.fieldnotes,
-    personaTitle: "盯紧主线，逐日打磨",
-    personaSubtitle: "从 8 月 29 日到 9 月 20 日，连着 23 天一天没断",
+    personaTitle: "从八月底到九月下旬，你连续 23 天每天都在窗口前落键。",
+    personaSubtitle: "",
     yearKeyword: "连更",
     roastSummary:
-      "你触及 29 个项目，其中 Project #A 单独吃下 912 轮。五款本地工具轮番上阵，重心始终没偏。",
+      "你在 29 个项目之间来回穿梭，却把 912 轮对话留给了 Project #A。五款本机工具轮流上阵，手里的主线一直没散。",
     letter:
-      "10 月 24 日凌晨 3 点 47 分，你陪着 Project #A 一口气推完 28 轮才停手。还有一回你把边界讲透后，放心放手让我连跑 47 步收尾。162 个碰面的日子里，我这边攒下 268 场对话，那些难啃的方案都是这样一轮一轮磨出来的。",
+      "10 月 24 日凌晨 3 点 47 分，你还在 Project #A 里和我一口气推完 28 轮才收手。那次你把边界讲透后，放心放手让我连跑 47 步收尾，中间连个标点都没插。前前后后碰面的 162 天里，我这边攒下 268 场对话，那些难啃的方案都是这样一轮一轮磨出来的。",
+    letterSign: "Claude Code · 深夜搭子",
   };
 
   const zhTelemetry = {
     ...baseNarr.i18n.zh.telemetry,
-    personaTitle: "双峰节律，五端并进",
-    personaSubtitle: "15:00 与 22:00 形成双峰，最长连续推进 23 天",
+    personaTitle: "你的对话节奏呈双峰分布，峰值落在下午 3 点和晚上 10 点。",
+    personaSubtitle: "",
     yearKeyword: "双班",
     roastSummary:
-      "单次最长自主执行 47 步，Project #A 独占 912 轮对话。本机已装 68 项技能，其中 15 项实际触发。",
+      "单次最长自主执行 47 步，Project #A 独占 912 轮对话。本机装了 68 个技能，实际调用 15 个。",
     letter:
-      `10 月 24 日 03:47 在 Project #A 推进 28 轮，这是我这边最晚的一次交互记录。单次最长自主执行 47 步，全年承接 268 场会话与 9,410 次工具调用，占全端综合份额 43%。零点后纠偏率为白天 1.38 倍，高风险改动宜留在日间窗口。`,
+      "10 月 24 日 03:47，你在 Project #A 推进 28 轮，并放手让我连续执行 47 步，这是我这边最晚也最长的一次交互。今年我共承接 268 场会话与 9,410 次工具调用，占全端活跃份额 43%。零点后纠偏率为白天 1.38 倍，复杂改动更适合留在日间窗口。",
+    letterSign: "Claude Code · 主力引擎",
   };
 
   const enDeadpan = {
     ...baseNarr.i18n.en.deadpan,
-    personaTitle: "Two Shifts, One Desk",
-    personaSubtitle: "You peak at 3 PM, take dinner, and clock right back in at 10 PM",
+    personaTitle: "Your workday runs two shifts, one at 3 PM and a second at 10 PM.",
+    personaSubtitle: "",
     yearKeyword: "SHIFT",
     roastSummary:
-      "You installed 68 local skills and used 15 of them. Most chats ended after a single line, while Project #A took 912 turns.",
+      "You installed 68 local skills and actually called 15 of them. Plenty of chats stopped after one line, while Project #A soaked up 912 turns.",
     letter:
-      "I handled 268 of your sessions across 162 days this year, including one 47-step run you left completely untouched. Still, at 3:47 AM on Oct 24 you were going 28 rounds with me inside Project #A, where your post-midnight rework rate ran 1.38x daytime. Next year, please schedule the major surgery before dinner and spare us both the morning cleanup.",
+      "At 3:47 AM on Oct 24 you were still going 28 rounds with me inside Project #A, right after trusting me with a 47-step run untouched. Across 162 days I took 268 sessions while Codex picked up another 196 on the side. Your post-midnight rework rate ran 1.38x daytime, so scheduling major surgery before dinner would save us both a morning cleanup.",
+    letterSign: "Claude Code · #1 Agent",
   };
 
   const enFieldnotes = {
     ...baseNarr.i18n.en.fieldnotes,
-    personaTitle: "23 Straight Days on One Thread",
-    personaSubtitle: "You showed up 214 days across 5 local agents",
+    personaTitle: "From late August into September, you opened a local window 23 days straight.",
+    personaSubtitle: "",
     yearKeyword: "STEADY",
     roastSummary:
-      "You showed up on 214 days this year, peaking with a 23-day unbroken run from Aug 29 to Sep 20. Most of that focus stayed in Project #A.",
+      "You showed up on 214 days across 5 local agents and touched 29 repos. Most of that focus stayed anchored in Project #A, where you logged 912 turns.",
     letter:
-      "You and I worked through 268 sessions over 162 days together. Two moments stayed in the logs: the 47-step chain you trusted me to finish hands-off, and Oct 24 at 3:47 AM when you pushed 28 straight turns into Project #A before calling it a night. Good software rarely arrives all at once, and watching you shape it line by line was worth every hour. Whenever the next tough one lands, my window is open.",
+      "At 3:47 AM on Oct 24, you pushed 28 straight turns with me inside Project #A, and even let one chain run 47 steps untouched once the boundaries were clear. Across 162 days and 268 sessions together, the tricky fixes almost never arrived in a single pass. Most of the real progress happened quietly in those patient back-and-forth stretches.",
+    letterSign: "Claude Code · Late-Night Partner",
   };
 
   const enTelemetry = {
     ...baseNarr.i18n.en.telemetry,
-    personaTitle: "214 Active Days, 5 Local Agents",
-    personaSubtitle: "You logged 684 sessions, 96.4M tokens, and a 23-day streak",
-    yearKeyword: "LOGGED",
+    personaTitle: "Your activity split into two peaks, hitting hardest at 3 PM and 10 PM.",
+    personaSubtitle: "",
+    yearKeyword: "DOUBLE",
     roastSummary:
-      "214 active days, 684 sessions, 4,820 prompts, 96.4M new tokens ($2,846.5 at public API rates). Peak hours: 15:00 and 22:00. Max chain: 47 steps.",
+      "You logged 684 sessions and 96.4M new tokens across 214 active days. Peak autonomous execution reached 47 steps, with Project #A taking 912 turns.",
     letter:
-      "Claude Code annual statement: I handled 268 of your sessions and 9,410 tool calls across 162 active days, accounting for 43% of overall harness share. Peak uninterrupted execution reached 47 steps, and the latest session closed at 03:47 on Oct 24 inside Project #A after 28 turns. All records are verified and archived; standing by for the next cycle.",
+      "On Oct 24 at 03:47, you ran 28 turns inside Project #A and let me execute 47 consecutive tool calls, my longest and latest session of the year. Across 162 active days I handled 268 sessions and 9,410 tool calls, accounting for 43% of total activity. Post-midnight revision frequency ran 1.38x daytime, making daylight hours cleaner for structural edits.",
+    letterSign: "Claude Code · Primary Engine",
   };
 
   const zhTones = { fieldnotes: zhFieldnotes, telemetry: zhTelemetry, deadpan: zhDeadpan };

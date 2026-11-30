@@ -1138,122 +1138,131 @@ function buildFallbackCover(tone, lang, summary, insights) {
     if (tone === "deadpan") {
       if (deadpanMatch?.id === "oneturn_vs_deepfocus") {
         return {
-          title: "一句散场，主线深蹲",
+          title: `你开了 ${sessions} 个会话，其中 ${fmtInt(deadpanMatch.metrics.oneShotSessions)} 个没有第二轮。`,
           badge: "SELECTIVE FOCUS",
-          subtitle: `你开了 ${sessions} 个会话，其中 ${fmtInt(deadpanMatch.metrics.oneShotSessions)} 个没有第二轮`,
+          subtitle: "",
           keyword,
-          body: `${pZh}你开了 ${sessions} 个会话，有 ${fmtInt(deadpanMatch.metrics.oneShotSessions)} 个（${deadpanMatch.metrics.oneShotPct}%）没有第二轮用户输入。真正持续推进的是 ${deadpanMatch.metrics.topProjectAlias}，累计聊了 ${fmtInt(deadpanMatch.metrics.topProjectTurns)} 轮。`,
+          body: `单轮提问占了全期的 ${deadpanMatch.metrics.oneShotPct}%。真正让你反复深聊的是 ${deadpanMatch.metrics.topProjectAlias}，前后一共磨了 ${fmtInt(deadpanMatch.metrics.topProjectTurns)} 轮。`,
         };
       }
       if (deadpanMatch?.id === "skills_installed_vs_used") {
         return {
-          title: "满架技能，常翻几本",
+          title: `你装了 ${fmtInt(sk.installedCount)} 个技能，真正叫出来干活的只有 ${fmtInt(sk.usedCount)} 个。`,
           badge: "SKILL ARCHIVE",
-          subtitle: `你装了 ${fmtInt(sk.installedCount)} 个技能，实际只叫出来 ${fmtInt(sk.usedCount)} 个`,
+          subtitle: "",
           keyword,
-          body: `本机一共装了 ${fmtInt(sk.installedCount)} 个技能，${pZh}真正叫出来干活的只有 ${fmtInt(sk.usedCount)} 个，剩下 ${fmtInt(deadpanMatch.metrics.unused)} 个一直留在架子上。`,
+          body: `剩下 ${fmtInt(deadpanMatch.metrics.unused)} 个一直留在架子上落灰。${pZh}你在 ${activeDays} 天里跑了 ${sessions} 个会话，顺手的工具果然只认那几样。`,
         };
       }
       if (deadpanMatch?.id === "sessions_vs_apiequiv") {
         return {
-          title: "杂活一端，算力另算",
+          title: `日常开口最勤的是 ${deadpanMatch.metrics.sessionLeader}，算力大头却全在 ${deadpanMatch.metrics.usdLeader}。`,
           badge: "SPLIT STACK",
-          subtitle: `你用 ${hCount} 款本机工具，常找的和最贵的不是同一个`,
+          subtitle: "",
           keyword,
-          body: `${deadpanMatch.metrics.sessionLeader} 陪你开了 ${fmtInt(deadpanMatch.metrics.sessionLeaderSessions)} 个会话，但按 API 价折算，${deadpanMatch.metrics.usdLeader} 单独占了 ${deadpanMatch.metrics.usdLeaderSharePct}%（${fmtUsd(deadpanMatch.metrics.usdLeaderUsd)}）。`,
+          body: `${deadpanMatch.metrics.sessionLeader} 陪你开了 ${fmtInt(deadpanMatch.metrics.sessionLeaderSessions)} 个会话，按 API 价折算，${deadpanMatch.metrics.usdLeader} 单独占了 ${deadpanMatch.metrics.usdLeaderSharePct}%（${fmtUsd(deadpanMatch.metrics.usdLeaderUsd)}）。`,
         };
       }
       if (deadpanMatch?.id === "peak_bimodal") {
         return {
-          title: "白昼起笔，深夜返场",
+          title: `你每天像排了两班倒，${fmtHourZh(deadpanMatch.metrics.dayHour)}和${fmtHourZh(deadpanMatch.metrics.nightHour)}各来一波高峰。`,
           badge: "TWO PEAKS",
-          subtitle: `你活跃了 ${activeDays} 天，${fmtHourZh(deadpanMatch.metrics.dayHour)}和${fmtHourZh(deadpanMatch.metrics.nightHour)}各有一波高峰`,
+          subtitle: "",
           keyword,
-          body: `${pZh}你的全天节奏很固定，${fmtHourZh(deadpanMatch.metrics.dayHour)}和${fmtHourZh(deadpanMatch.metrics.nightHour)}各有一个明显高峰，像给自己排了两班倒。`,
+          body: `${pZh}你在 ${activeDays} 天里维持着这组双峰作息，${fmtHourZh(deadpanMatch.metrics.dayHour)}跑了 ${fmtInt(deadpanMatch.metrics.dayTurns)} 轮，${fmtHourZh(deadpanMatch.metrics.nightHour)}又接上 ${fmtInt(deadpanMatch.metrics.nightTurns)} 轮。`,
         };
       }
       if (deadpanMatch?.id === "light_quick_lookup") {
         return {
-          title: "推门速问，答完即走",
+          title: `你习惯推门速问一句就走，平均每次会话才 ${deadpanMatch.metrics.avgTurnsPerSession} 轮。`,
           badge: "QUICK LOOKUP",
-          subtitle: `${pZh}一共开了 ${sessions} 个会话，平均每次 ${deadpanMatch.metrics.avgTurnsPerSession} 轮`,
+          subtitle: "",
           keyword,
-          body: `${pZh}你在 ${activeDays} 天里开了 ${sessions} 个会话，其中 ${fmtInt(deadpanMatch.metrics.oneShotSessions)} 次没有第二轮用户输入，问完就走从不寒暄。`,
+          body: `${pZh}你在 ${activeDays} 天里开了 ${sessions} 个会话，其中 ${fmtInt(deadpanMatch.metrics.oneShotSessions)} 次没有第二轮用户输入，办完事绝不多寒暄。`,
         };
       }
       if (deadpanMatch?.id === "steady_daytime_cadence") {
         return {
-          title: "白天落键，零点停手",
+          title: `你把 ${deadpanMatch.metrics.daytimePct}% 的对话留在白天，零点以后几乎不碰终端。`,
           badge: "DAYTIME CLOCK",
-          subtitle: `${deadpanMatch.metrics.daytimePct}% 的对话落在白天，零点后仅 ${deadpanMatch.metrics.lateNightDays} 天`,
+          subtitle: "",
           keyword,
-          body: `${pZh}你在 ${activeDays} 天里把节奏稳稳留在白天，峰值出现在${fmtHourZh(deadpanMatch.metrics.peakHour)}，几乎不给熬夜留记录。`,
+          body: `${pZh}你在 ${activeDays} 天里的峰值落在${fmtHourZh(deadpanMatch.metrics.peakHour)}，零点后记录${deadpanMatch.metrics.lateNightDays === 0 ? "只有 0 天" : `仅 ${deadpanMatch.metrics.lateNightDays} 天`}，作息稳得不像写代码的。`,
         };
       }
       return {
-        title: "常开终端，稳步推进",
+        title:
+          hCount === 1
+            ? `${pZh}你只认 ${leadName} 一款工具，有事就开窗问一句。`
+            : `你手头备着 ${hCount} 款本机工具，真干活时还是常找 ${leadName}。`,
         badge: "REGULAR USER",
-        subtitle: `你用 ${hCount} 款本机工具，一共开了 ${sessions} 个会话`,
+        subtitle: "",
         keyword,
-        body: `${pZh}你在 ${activeDays} 天里开了 ${sessions} 个会话，发出 ${turns} 轮指令，最常打开的是 ${leadName}。`,
+        body: `${pZh}你在 ${activeDays} 天里开了 ${sessions} 个会话，一共发出 ${turns} 轮指令，手感和节奏都很稳。`,
       };
     }
 
     if (tone === "fieldnotes") {
       if (streakIns) {
         return {
-          title: "连日开窗，步履未断",
+          title: `从 ${fmtDateShort(streakIns.metrics.start, "zh")} 起，你连续 ${fmtInt(streak)} 天每天都在窗口前落键。`,
           badge: `${streak}-DAY RUN`,
-          subtitle: `你${pZh}一共活跃 ${activeDays} 天，最长连着 ${fmtInt(streak)} 天没停`,
+          subtitle: "",
           keyword,
-          body: `从 ${fmtDateShort(streakIns.metrics.start, "zh")} 到 ${fmtDateShort(streakIns.metrics.end, "zh")}，你连续 ${fmtInt(streak)} 天每天都在用本机 Agent。${topProj ? `其中投入最多的是 ${topProj.alias}，前后推进了 ${fmtInt(topProj.userTurns)} 轮。` : `${pZh}一共完成了 ${sessions} 个会话。`}`,
+          body: `这波连更一直走到 ${fmtDateShort(streakIns.metrics.end, "zh")}。${topProj ? `其中投入最深的是 ${topProj.alias}，前前后后一起磨了 ${fmtInt(topProj.userTurns)} 轮。` : `${pZh}你累计活跃 ${activeDays} 天，一共推进了 ${sessions} 个会话。`}`,
         };
       }
       if (hasFocusedTopProj) {
         return {
-          title: "盯紧主线，逐轮打磨",
+          title: `你碰过 ${fmtInt(pj.totalProjects)} 个项目，却把最多时间留给了 ${topProj.alias}。`,
           badge: "DEEP WORK",
-          subtitle: `你${pZh}碰过 ${fmtInt(pj.totalProjects)} 个项目，${topProj.alias} 单独跟了 ${fmtInt(topProj.activeDays)} 天`,
+          subtitle: "",
           keyword,
-          body: `${pZh}你在 ${hCount} 款工具里活跃了 ${activeDays} 天，共触及 ${fmtInt(pj.totalProjects)} 个项目，其中 ${topProj.alias} 投入了 ${fmtInt(topProj.userTurns)} 轮、覆盖 ${fmtInt(topProj.activeDays)} 天。`,
+          body: `${pZh}你在 ${hCount} 款工具里活跃了 ${activeDays} 天，${topProj.alias} 单独跟了 ${fmtInt(topProj.activeDays)} 天，累计对话 ${fmtInt(topProj.userTurns)} 轮。`,
         };
       }
       if (daytimeIns) {
         return {
-          title: "白昼落键，作息分明",
+          title: `你习惯在白天把事一件件理顺，峰值常常落在${fmtHourZh(daytimeIns.metrics.peakHour)}。`,
           badge: "DAYTIME CADENCE",
-          subtitle: `${daytimeIns.metrics.daytimePct}% 的提问留在日间，峰值在${fmtHourZh(daytimeIns.metrics.peakHour)}`,
+          subtitle: "",
           keyword,
-          body: `${pZh}你在 ${activeDays} 天里一共开了 ${sessions} 个会话，几乎全部落在${fmtHourZh(daytimeIns.metrics.earliestHour)}到${fmtHourZh(daytimeIns.metrics.latestHour)}之间，节奏清晰克制。`,
+          body: `${pZh}你在 ${activeDays} 天里开了 ${sessions} 个会话，${daytimeIns.metrics.daytimePct}% 的提问集中在${fmtHourZh(daytimeIns.metrics.earliestHour)}到${fmtHourZh(daytimeIns.metrics.latestHour)}之间。`,
         };
       }
       if (lightIns) {
         return {
-          title: "轻叩窗口，即问即答",
+          title: `你只在真需要搭把手时才开窗，每次交流都很克制。`,
           badge: "LIGHT CADENCE",
-          subtitle: `${pZh}活跃 ${activeDays} 天，共开了 ${sessions} 次简短会话`,
+          subtitle: "",
           keyword,
-          body: `${pZh}你平均每次会话聊 ${lightIns.metrics.avgTurnsPerSession} 轮，有 ${fmtInt(lightIns.metrics.oneShotSessions)} 次没有第二轮用户输入，需要时才把 ${leadName} 叫出来。`,
+          body: `${pZh}你在 ${activeDays} 天里开了 ${sessions} 个简短会话，平均每次 ${lightIns.metrics.avgTurnsPerSession} 轮，有 ${fmtInt(lightIns.metrics.oneShotSessions)} 次一轮就收尾。`,
         };
       }
       return {
-        title: "按日落键，细水长流",
+        title: `${pZh}有 ${activeDays} 天，你在屏幕前和本机搭子慢慢磨代码。`,
         badge: "FIELD NOTES",
-        subtitle: `你${pZh}活跃 ${activeDays} 天，和 ${hCount} 款本机工具并肩干活`,
+        subtitle: "",
         keyword,
-        body: `${pZh}你有 ${activeDays} 天在和 ${hCount} 款本地工具协作，一共开了 ${sessions} 个会话${latest ? `，最晚一次停在 ${fmtDateShort(latest.date, "zh")} 凌晨 ${latest.time}` : ""}。`,
+        body: `你在 ${hCount} 款本机工具里一共开了 ${sessions} 个会话${latest ? `，最晚那回停在 ${fmtDateShort(latest.date, "zh")} 凌晨 ${latest.time}` : ""}，把零散的活一轮轮推进下去。`,
       };
     }
 
     // telemetry (ZH)
     const span = cov.firstDate && cov.lastDate ? `${cov.firstDate.replace(/-/g, ".")} 至 ${cov.lastDate.replace(/-/g, ".")}` : (summary.period?.labelZh || pZh);
     const tokPart = (tk.billableNewTokens || 0) > 0 ? `，消耗词元 ${tokStr}（按 API 价折算 ${usdStr}）` : "";
+    const telTitleZh =
+      streak >= 7
+        ? `${pZh}跨 ${hCount} 款工具活跃 ${activeDays} 天，最长连续推进 ${fmtInt(streak)} 天。`
+        : (tk.billableNewTokens || 0) > 0
+          ? `${pZh}在 ${hCount} 款工具里活跃 ${activeDays} 天，累计消耗 ${tokStr} 词元。`
+          : `${pZh}在 ${hCount} 款本机工具中活跃 ${activeDays} 天，完成 ${sessions} 场会话。`;
     return {
-      title: `${summary.period?.labelZh || pZh}协作切片`,
+      title: telTitleZh,
       badge: maxSteps >= 50 ? `MAX ${maxSteps} STEPS` : `${activeDays} ACTIVE DAYS`,
-      subtitle: `你跨 ${hCount} 款本机工具活跃 ${activeDays} 天 · 共 ${sessions} 会话`,
+      subtitle: "",
       keyword,
-      body: `统计区间 ${span}。累计 ${sessions} 个会话、${turns} 轮提问、${fmtInt(fm.totalToolCalls || tot.toolCalls || 0)} 次工具调用${tokPart}。${streak >= 2 ? `最长连续作战 ${fmtInt(streak)} 天。` : ""}`,
+      body: `统计区间 ${span}。累计 ${sessions} 个会话、${turns} 轮提问、${fmtInt(fm.totalToolCalls || tot.toolCalls || 0)} 次工具调用${tokPart}。${maxSteps >= 15 ? `单次最长自主执行 ${fmtInt(maxSteps)} 步。` : ""}`,
     };
   }
 
@@ -1261,131 +1270,137 @@ function buildFallbackCover(tone, lang, summary, insights) {
   if (tone === "deadpan") {
     if (deadpanMatch?.id === "oneturn_vs_deepfocus") {
       return {
-        title: "Single-Turn Splits, One Deep Repo",
+        title: `${fmtInt(deadpanMatch.metrics.oneShotSessions)} of your ${sessions} sessions had no second user turn at all.`,
         badge: "SELECTIVE FOCUS",
-        subtitle: `${fmtInt(deadpanMatch.metrics.oneShotSessions)} of ${sessions} sessions had no second user turn`,
+        subtitle: "",
         keyword,
-        body: `Out of ${sessions} sessions ${pEn}, ${fmtInt(deadpanMatch.metrics.oneShotSessions)} (${deadpanMatch.metrics.oneShotPct}%) had no second user turn. Deep multi-turn work stayed in ${deadpanMatch.metrics.topProjectAlias}: ${fmtInt(deadpanMatch.metrics.topProjectTurns)} turns over ${fmtInt(deadpanMatch.metrics.topProjectDays)} days.`,
+        body: `Those one-turn runs made up ${deadpanMatch.metrics.oneShotPct}% of your traffic ${pEn}. Real multi-turn depth stayed in ${deadpanMatch.metrics.topProjectAlias}: ${fmtInt(deadpanMatch.metrics.topProjectTurns)} turns over ${fmtInt(deadpanMatch.metrics.topProjectDays)} days.`,
       };
     }
     if (deadpanMatch?.id === "skills_installed_vs_used") {
       return {
-        title: "Full Shelf, Short Rotation",
+        title: `You kept ${fmtInt(sk.installedCount)} local skills installed, yet only called ${fmtInt(sk.usedCount)} into work.`,
         badge: "SKILL ARCHIVE",
-        subtitle: `${fmtInt(sk.usedCount)} of ${fmtInt(sk.installedCount)} installed skills called`,
+        subtitle: "",
         keyword,
-        body: `You have ${fmtInt(sk.installedCount)} local skills installed, and ${fmtInt(sk.usedCount)} of them actually ran ${pEn}. The other ${fmtInt(deadpanMatch.metrics.unused)} stayed on the shelf.`,
+        body: `The remaining ${fmtInt(deadpanMatch.metrics.unused)} stayed untouched on the shelf ${pEn}. Across ${activeDays} active days, you still reached for the same handful.`,
       };
     }
     if (deadpanMatch?.id === "sessions_vs_apiequiv") {
       return {
-        title: "Two Tools, Very Different Bills",
+        title: `You opened ${deadpanMatch.metrics.sessionLeader} for daily traffic, while ${deadpanMatch.metrics.usdLeader} took the heavy compute.`,
         badge: "SPLIT STACK",
-        subtitle: `${hCount} local agents across ${activeDays} days`,
+        subtitle: "",
         keyword,
         body: `${deadpanMatch.metrics.sessionLeader} handled ${fmtInt(deadpanMatch.metrics.sessionLeaderSessions)} sessions ${pEn}, while ${deadpanMatch.metrics.usdLeader} accounted for ${deadpanMatch.metrics.usdLeaderSharePct}% of the API-rate estimate (${fmtUsd(deadpanMatch.metrics.usdLeaderUsd)}).`,
       };
     }
     if (deadpanMatch?.id === "peak_bimodal") {
       return {
-        title: "Two Shifts on the Clock",
+        title: `Your desk ran two clear shifts, peaking at ${fmtHourEn(deadpanMatch.metrics.dayHour)} and ${fmtHourEn(deadpanMatch.metrics.nightHour)}.`,
         badge: "TWO PEAKS",
-        subtitle: `${activeDays} active days peaking at ${fmtHourEn(deadpanMatch.metrics.dayHour)} and ${fmtHourEn(deadpanMatch.metrics.nightHour)}`,
+        subtitle: "",
         keyword,
-        body: `Across ${activeDays} active days ${pEn}, your two busiest hours landed at ${fmtHourEn(deadpanMatch.metrics.dayHour)} (${fmtInt(deadpanMatch.metrics.dayTurns)} turns) and ${fmtHourEn(deadpanMatch.metrics.nightHour)} (${fmtInt(deadpanMatch.metrics.nightTurns)} turns).`,
+        body: `Across ${activeDays} active days ${pEn}, ${fmtHourEn(deadpanMatch.metrics.dayHour)} drew ${fmtInt(deadpanMatch.metrics.dayTurns)} turns and ${fmtHourEn(deadpanMatch.metrics.nightHour)} followed with ${fmtInt(deadpanMatch.metrics.nightTurns)} turns.`,
       };
     }
     if (deadpanMatch?.id === "light_quick_lookup") {
       return {
-        title: "Ask Once, Leave Clean",
+        title: `You stepped in for quick answers, averaging ${deadpanMatch.metrics.avgTurnsPerSession} turns per session ${pEn}.`,
         badge: "QUICK LOOKUP",
-        subtitle: `${sessions} sessions ${pEn}, averaging ${deadpanMatch.metrics.avgTurnsPerSession} turns each`,
+        subtitle: "",
         keyword,
-        body: `Across ${activeDays} active days ${pEn}, ${fmtInt(deadpanMatch.metrics.oneShotSessions)} of ${sessions} sessions ended after one turn. Brief visits, zero small talk.`,
+        body: `Across ${activeDays} active days, ${fmtInt(deadpanMatch.metrics.oneShotSessions)} of ${sessions} sessions stopped after one turn. Brief visits, zero small talk.`,
       };
     }
     if (deadpanMatch?.id === "steady_daytime_cadence") {
       return {
-        title: "Daylight Hours, Clean Cutoff",
+        title: `You kept ${deadpanMatch.metrics.daytimePct}% of your turns in daylight and closed up before midnight.`,
         badge: "DAYTIME CLOCK",
-        subtitle: `${deadpanMatch.metrics.daytimePct}% of turns landed in daylight, ${deadpanMatch.metrics.lateNightDays} late nights`,
+        subtitle: "",
         keyword,
-        body: `Across ${activeDays} active days ${pEn}, you peaked around ${fmtHourEn(deadpanMatch.metrics.peakHour)} and kept the terminal closed after midnight.`,
+        body: `Across ${activeDays} active days ${pEn}, traffic peaked around ${fmtHourEn(deadpanMatch.metrics.peakHour)}, leaving ${deadpanMatch.metrics.lateNightDays} late-night days on the clock.`,
       };
     }
     if (drift) {
       return {
-        title: "Daytime Specs, Midnight Edits",
+        title: `Your after-midnight correction rate climbed to ${drift.metrics.ratio}x your daytime pace ${pEn}.`,
         badge: "NIGHT DRIFT",
-        subtitle: `${activeDays} active days across ${hCount} local agents`,
+        subtitle: "",
         keyword,
-        body: `After midnight, your revision rate ran ${drift.metrics.ratio}x higher than during the day across ${fmtInt(drift.metrics.nightTurns)} turns. Big refactors are probably safer before dinner.`,
+        body: `Across ${fmtInt(drift.metrics.nightTurns)} post-midnight turns on ${hCount} local agents, edits got noticeably pickier. Big refactors are safer before dinner.`,
       };
     }
     return {
-      title: "Steady Desk, Clean Runs",
+      title: `You cycled through ${hCount} local agents ${pEn}, leaning most often on ${leadName}.`,
       badge: "REGULAR",
-      subtitle: `${sessions} sessions across ${hCount} local agents`,
+      subtitle: "",
       keyword,
-      body: `You logged ${sessions} sessions and ${turns} prompts across ${activeDays} active days ${pEn}, leaning most on ${leadName}.`,
+      body: `You logged ${sessions} sessions and ${turns} prompts across ${activeDays} active days, keeping a steady pace without theatrics.`,
     };
   }
 
   if (tone === "fieldnotes") {
     if (streakIns) {
       return {
-        title: "Daily Windows, Unbroken Run",
+        title: `Starting ${fmtDateShort(streakIns.metrics.start, "en")}, you opened a local agent for ${fmtInt(streak)} straight days.`,
         badge: `${streak}-DAY STREAK`,
-        subtitle: `${activeDays} active days ${pEn}, up to ${fmtInt(streak)} days straight`,
+        subtitle: "",
         keyword,
-        body: `From ${fmtDateShort(streakIns.metrics.start, "en")} to ${fmtDateShort(streakIns.metrics.end, "en")}, you opened a local agent every day for ${fmtInt(streak)} days straight. ${topProj ? `${topProj.alias} took the bulk of that focus with ${fmtInt(topProj.userTurns)} turns.` : `You wrapped ${sessions} sessions in total.`}`,
+        body: `That unbroken run carried through ${fmtDateShort(streakIns.metrics.end, "en")}. ${topProj ? `${topProj.alias} held the bulk of that attention with ${fmtInt(topProj.userTurns)} turns.` : `You wrapped ${sessions} sessions across ${activeDays} active days.`}`,
       };
     }
     if (hasFocusedTopProj) {
       return {
-        title: "One Repo Held the Weight",
+        title: `You touched ${fmtInt(pj.totalProjects)} repos ${pEn}, yet kept coming back to ${topProj.alias}.`,
         badge: "DEEP WORK",
-        subtitle: `${fmtInt(pj.totalProjects)} repos touched ${pEn}, with ${fmtInt(topProj.activeDays)} days on ${topProj.alias}`,
+        subtitle: "",
         keyword,
-        body: `You logged ${activeDays} active days across ${hCount} local agents and ${fmtInt(pj.totalProjects)} repos ${pEn}. ${topProj.alias} took ${fmtInt(topProj.userTurns)} turns across ${fmtInt(topProj.activeDays)} days.`,
+        body: `Across ${activeDays} active days on ${hCount} local agents, ${topProj.alias} drew ${fmtInt(topProj.userTurns)} turns across ${fmtInt(topProj.activeDays)} days.`,
       };
     }
     if (daytimeIns) {
       return {
-        title: "Daytime Rhythm, Clean Stop",
+        title: `You kept a steady daytime rhythm, peaking most often around ${fmtHourEn(daytimeIns.metrics.peakHour)}.`,
         badge: "DAYTIME CADENCE",
-        subtitle: `${daytimeIns.metrics.daytimePct}% of turns fell between ${fmtHourEn(daytimeIns.metrics.earliestHour)} and ${fmtHourEn(daytimeIns.metrics.latestHour)}`,
+        subtitle: "",
         keyword,
-        body: `Across ${activeDays} active days ${pEn}, you logged ${sessions} sessions peaking at ${fmtHourEn(daytimeIns.metrics.peakHour)} with almost no after-midnight chatter.`,
+        body: `Across ${activeDays} active days ${pEn}, ${daytimeIns.metrics.daytimePct}% of your turns landed between ${fmtHourEn(daytimeIns.metrics.earliestHour)} and ${fmtHourEn(daytimeIns.metrics.latestHour)}, with ${daytimeIns.metrics.lateNightDays} late nights.`,
       };
     }
     if (lightIns) {
       return {
-        title: "Brief Visits, Direct Asks",
+        title: `You opened a window only when needed, keeping each check-in brief.`,
         badge: "LIGHT CADENCE",
-        subtitle: `${sessions} light sessions over ${activeDays} days ${pEn}`,
+        subtitle: "",
         keyword,
-        body: `You averaged ${lightIns.metrics.avgTurnsPerSession} turns per session ${pEn}, with ${fmtInt(lightIns.metrics.oneShotSessions)} stopping after one turn when ${leadName} was on call.`,
+        body: `You logged ${sessions} light sessions over ${activeDays} days ${pEn}, averaging ${lightIns.metrics.avgTurnsPerSession} turns with ${fmtInt(lightIns.metrics.oneShotSessions)} stopping after one turn.`,
       };
     }
     return {
-      title: "Steady Cadence at the Desk",
+      title: `You sat down with your local agents on ${activeDays} separate days ${pEn}.`,
       badge: "FIELD NOTES",
-      subtitle: `${activeDays} active days · ${hCount} local agents`,
+      subtitle: "",
       keyword,
-      body: `You worked across ${hCount} local agents on ${activeDays} days ${pEn}, logging ${sessions} sessions${latest ? ` with your latest stop at ${fmtClockEn(latest.time)} on ${fmtDateShort(latest.date, "en")}` : ""}.`,
+      body: `Across ${hCount} local tools, you wrapped ${sessions} sessions${latest ? ` with your latest stop at ${fmtClockEn(latest.time)} on ${fmtDateShort(latest.date, "en")}` : ""}.`,
     };
   }
 
   // telemetry (EN)
   const span = cov.firstDate && cov.lastDate ? `${cov.firstDate} to ${cov.lastDate}` : (summary.period?.labelEn || pEn);
   const tokPart = (tk.billableNewTokens || 0) > 0 ? ` New tokens: ${tokStr} (${usdStr} at API rates).` : "";
+  const telTitleEn =
+    streak >= 7
+      ? `You logged ${activeDays} active days across ${hCount} agents, including a ${fmtInt(streak)}-day streak.`
+      : (tk.billableNewTokens || 0) > 0
+        ? `You ran ${activeDays} active days across ${hCount} agents, logging ${tokStr} new tokens.`
+        : `You logged ${sessions} sessions across ${activeDays} active days on ${hCount} local agents.`;
   return {
-    title: `${summary.period?.labelEn || "Activity"} Snapshot`,
+    title: telTitleEn,
     badge: maxSteps >= 50 ? `MAX ${maxSteps} STEPS` : `${activeDays} ACTIVE DAYS`,
-    subtitle: `${hCount} agents · ${activeDays} active days · ${sessions} sessions`,
+    subtitle: "",
     keyword,
-    body: `Window: ${span}. ${sessions} sessions, ${turns} prompts, ${fmtInt(fm.totalToolCalls || tot.toolCalls || 0)} tool calls.${tokPart}${streak >= 2 ? ` Longest streak: ${fmtInt(streak)} days.` : ""}`,
+    body: `Window: ${span}. ${sessions} sessions, ${turns} prompts, ${fmtInt(fm.totalToolCalls || tot.toolCalls || 0)} tool calls.${tokPart}${maxSteps >= 15 ? ` Peak chain: ${fmtInt(maxSteps)} steps.` : ""}`,
   };
 }
 
@@ -1591,9 +1606,11 @@ export function buildControlledDefaultNarrative(summary) {
     const detListZh = detNames.length > 4 ? `${detNames.slice(0, 4).join("、")}等` : detNames.join("、");
     const detListEn = detNames.length > 4 ? `${detNames.slice(0, 4).join(", ")}, and more` : detNames.join(", ");
     const emptyZh = {
-      personaTitle: `${periodLabelZh}暂无可读记录`,
+      personaTitle: detected.length
+        ? `已探测到 ${detected.length} 款本机工具，${periodLabelZh}内暂无记录。`
+        : `${periodLabelZh}内暂未扫描到本机 Agent 对话记录。`,
       personaBadge: "EMPTY RANGE",
-      personaSubtitle: detected.length ? `已探测到 ${detected.length} 款本机工具，该时间段内暂无记录` : "该时间段内未发现本机 Agent 对话记录",
+      personaSubtitle: "",
       yearKeyword: "待启",
       roastSummary: detected.length
         ? `本机探测到了 ${detected.length} 款工具（${detListZh}），但 ${periodLabelZh} 里没有落在范围内的记录。可改用 --year all 或调整 --from / --to 重新扫描。`
@@ -1608,9 +1625,11 @@ export function buildControlledDefaultNarrative(summary) {
       ],
     };
     const emptyEn = {
-      personaTitle: `No Records in ${periodLabelEn}`,
+      personaTitle: detected.length
+        ? `${detected.length} local tools were detected, with zero sessions in ${periodLabelEn}.`
+        : `No readable local agent sessions were found in ${periodLabelEn}.`,
       personaBadge: "EMPTY RANGE",
-      personaSubtitle: detected.length ? `${detected.length} local tools detected, 0 sessions in this window` : "No readable local agent logs found in this window",
+      personaSubtitle: "",
       yearKeyword: "IDLE",
       roastSummary: detected.length
         ? `Detected ${detected.length} local tools (${detListEn}), but none had activity in ${periodLabelEn}. Try --year all or a wider --from / --to window.`
@@ -1897,11 +1916,15 @@ export function lintAndNormalizeNarrative(rawNarrative, summary) {
         cleaned.personaBadge = rawBadge.toUpperCase().slice(0, 28);
       }
 
-      // 4. personaSubtitle: preserve Agent text, sanitize punctuation & duplicate project nouns in-place
+      // 4. personaSubtitle: keep single-statement mode ("") when Agent supplies personaTitle without subtitle;
+      //    preserve & sanitize legacy non-empty personaSubtitle for full backwards compatibility
+      const hasExplicitSub =
+        Object.prototype.hasOwnProperty.call(src, "personaSubtitle") ||
+        Object.prototype.hasOwnProperty.call(src, "subtitle");
       const rawSub = unwrapTextField(src.personaSubtitle) || unwrapTextField(src.subtitle);
       if (rawSub) {
         const res = sanitizeTextInPlace(rawSub, lang, tone);
-        cleaned.personaSubtitle = res.text || fb.personaSubtitle;
+        cleaned.personaSubtitle = res.text;
         if (res.changed) {
           fixes.push({
             lang,
@@ -1911,6 +1934,8 @@ export function lintAndNormalizeNarrative(rawNarrative, summary) {
             replacedWith: "cleaned_in_place",
           });
         }
+      } else if (rawTitle || hasExplicitSub) {
+        cleaned.personaSubtitle = "";
       }
 
       // 5. coverObservation / roastSummary: preserve Agent prose, sanitize in-place

@@ -14,6 +14,7 @@ import {
   firstSentenceOf,
   fmtHour,
   getCardMeta,
+  getCoverTitleMeta,
   getSealArcSpec,
   getSealWordSpec,
   getSkinDeck,
@@ -383,11 +384,14 @@ function appRenderBody(cardId, M) {
       (spec.id === "ink" ? ["TTY0", "SESSION", "LOG"] : p.mastStack);
     const citeLeadStr = spec.id === "ink" ? `/* ${p.citeLead} */` : p.citeLead;
     const ownerHtml = p.ownerTag ? `<div class="cv-owner">${escHtml(p.ownerTag)}</div>` : "";
+    const titleMeta = getCoverTitleMeta(p.title, p.subtitle, M.isEn);
+    const idCls = `cv-id${titleMeta.hasSubtitle ? "" : " is-single"}${titleMeta.isStatement ? " is-statement" : ""}${titleMeta.isLongStatement ? " is-statement-long" : ""}`;
+    const titleCls = `cv-title${titleMeta.isStatement ? " is-statement" : ""}${titleMeta.isLongStatement ? " is-statement-long" : ""}`;
     const idBlockHtml =
-      hooks?.dom?.renderCoverIdentity?.(M, ownerHtml) ||
-      `<div class="cv-id">
+      hooks?.dom?.renderCoverIdentity?.(M, ownerHtml, titleMeta) ||
+      `<div class="${idCls}">
           ${ownerHtml}
-          <h1 class="cv-title">${escHtml(p.title)}</h1>
+          <h1 class="${titleCls}">${escHtml(p.title)}</h1>
           ${p.subtitle ? `<p class="cv-sub">${escHtml(p.subtitle)}</p>` : ""}
         </div>`;
 
@@ -1866,7 +1870,7 @@ function appSyncChromeI18n(M) {
 
   document.getElementById("customTitleLabel").textContent = isEn ? "Cover title" : "封面标题";
   const titleInp = document.getElementById("customTitleInput");
-  titleInp.maxLength = isEn ? 36 : 22;
+  titleInp.maxLength = isEn ? 96 : 36;
   titleInp.placeholder = M.persona.title;
 
   const liveHintEl = document.getElementById("tweakLiveHint");

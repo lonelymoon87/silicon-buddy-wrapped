@@ -9363,3 +9363,135 @@ html[data-theme="acid"] .codex-dna-chip { border-radius: 0; }
 html[data-theme="acid"] .codex-core-card { border-radius: 0; }
 
 html[data-theme="acid"] .codex-sticker-sheet { border-radius: 0; }
+
+/* ---------------- Single-Statement Editorial Cover Typography (All 5 Themes) ---------------- */
+
+.card-cover .cv-id.is-single {
+  padding: calc(4px * var(--f)) 0 calc(2px * var(--f));
+}
+
+.card-cover .cv-id.is-single + .cv-sbti {
+  margin-top: 16px;
+}
+
+.card-cover .cv-title.is-statement {
+  margin-top: calc(4px * var(--f));
+  font-size: calc(26px * max(0.86, var(--f)));
+  line-height: 1.34;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.card-cover .cv-title.is-statement-long {
+  font-size: calc(24px * max(0.86, var(--f)));
+  line-height: 1.35;
+}
+
+html[lang="en"] .card-cover .cv-title.is-statement {
+  font-size: calc(24.5px * max(0.86, var(--f)));
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+}
+
+html[lang="en"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(22px * max(0.86, var(--f)));
+  line-height: 1.3;
+}
+
+/* 1) Receipt (`receipt`) inherits editorial serif statement sizing above */
+
+/* 2) Midnight Terminal (`ink`): mono prompt `> ..._` balanced across 2-3 crisp lines */
+html[data-theme="ink"] .card-cover .cv-title.is-statement {
+  font-size: calc(22.5px * max(0.86, var(--f)));
+  line-height: 1.34;
+  letter-spacing: -0.01em;
+}
+
+html[data-theme="ink"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(20.5px * max(0.86, var(--f)));
+  line-height: 1.34;
+}
+
+html[lang="en"][data-theme="ink"] .card-cover .cv-title.is-statement {
+  font-size: calc(21px * max(0.86, var(--f)));
+  line-height: 1.32;
+}
+
+html[lang="en"][data-theme="ink"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(19.5px * max(0.86, var(--f)));
+  line-height: 1.32;
+}
+
+/* 3) Acid Poster (`acid`): high-impact display grotesque, sentence-case EN for multi-word readability */
+html[data-theme="acid"] .card-cover .cv-title.is-statement {
+  font-size: calc(25.5px * max(0.86, var(--f)));
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+html[data-theme="acid"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(23.5px * max(0.86, var(--f)));
+  line-height: 1.3;
+}
+
+html[lang="en"][data-theme="acid"] .card-cover .cv-title.is-statement {
+  font-size: calc(23.5px * max(0.86, var(--f)));
+  line-height: 1.26;
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+
+html[lang="en"][data-theme="acid"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(21.5px * max(0.86, var(--f)));
+  line-height: 1.26;
+}
+
+/* 4) Risograph (`risograph`): zine print display statement */
+html[data-theme="risograph"] .card-cover .cv-title.is-statement {
+  font-size: calc(26px * max(0.86, var(--f)));
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+
+html[data-theme="risograph"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(24px * max(0.86, var(--f)));
+  line-height: 1.36;
+}
+
+html[lang="en"][data-theme="risograph"] .card-cover .cv-title.is-statement {
+  font-size: calc(24px * max(0.86, var(--f)));
+  line-height: 1.3;
+}
+
+html[lang="en"][data-theme="risograph"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(22px * max(0.86, var(--f)));
+  line-height: 1.3;
+}
+
+/* 5) Palace Red (`guofeng`): full-width classical Songti headline without empty vertical slip */
+html[data-theme="guofeng"] .card-cover .cv-id.is-single {
+  padding: calc(6px * var(--f)) 0 calc(4px * var(--f));
+}
+
+html[data-theme="guofeng"] .card-cover .cv-title.is-statement {
+  font-size: calc(25.5px * max(0.86, var(--f)));
+  line-height: 1.38;
+  letter-spacing: 0.025em;
+}
+
+html[data-theme="guofeng"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(23.5px * max(0.86, var(--f)));
+  line-height: 1.38;
+}
+
+html[lang="en"][data-theme="guofeng"] .card-cover .cv-title.is-statement {
+  font-size: calc(23.5px * max(0.86, var(--f)));
+  line-height: 1.32;
+  letter-spacing: 0.005em;
+}
+
+html[lang="en"][data-theme="guofeng"] .card-cover .cv-title.is-statement-long {
+  font-size: calc(21.5px * max(0.86, var(--f)));
+  line-height: 1.32;
+}
