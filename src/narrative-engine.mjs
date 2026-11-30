@@ -362,7 +362,7 @@ export function computeNarrativeInsights(summary) {
           id: "peak_bimodal",
           card: "cover",
           signalType: "peak_bimodal",
-          strength: 94,
+          strength: 81,
           allowedClaim: "Cite the two highest-volume clock hours from hourCounts without claiming the user never slept.",
           metrics: {
             dayHour: dayPeak.h,
@@ -443,7 +443,7 @@ export function computeNarrativeInsights(summary) {
       id: "longest_streak",
       card: "cover",
       signalType: "longest_streak",
-      strength: streak >= 30 ? 93 : 80,
+      strength: streak >= 30 ? 82 : 80,
       allowedClaim: "State the consecutive active day count and date span as recorded.",
       metrics: {
         days: streak,

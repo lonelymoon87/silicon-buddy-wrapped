@@ -1919,19 +1919,44 @@ test("Narrative engine anti-convergence regressions: signal separation, fallback
   assert.ok(!/[—–!！]/.test(JSON.stringify(otDef.i18n)));
   assert.deepEqual(lintAndNormalizeNarrative(otDef, oneTurnSummary).fixes, []);
 
-  // Mid-band oneturn_vs_deepfocus uses lower strength (84) so stronger signals (e.g. peak_bimodal 94) can win deadpan cover
+  // Contrast signals (e.g. sessions_vs_apiequiv 92, oneturn_vs_deepfocus 84) outrank generic longest_streak (82) and peak_bimodal (81)
   const midOneTurnSummary = structuredClone(oneTurnSummary);
   midOneTurnSummary.projects.oneShotSessions = 50; // 50% one-shot
-  midOneTurnSummary.projects.topProjects[0].userTurns = 150; // 30% topProj
+  midOneTurnSummary.projects.topProjects[0].userTurns = 150; // 30% topProj -> mid strength (84)
+  midOneTurnSummary.rhythm.longestStreakDays = 35; // >=30d -> strength 82
+  midOneTurnSummary.rhythm.longestStreakStart = "2026-09-01";
+  midOneTurnSummary.rhythm.longestStreakEnd = "2026-10-05";
   midOneTurnSummary.rhythm.hourCounts[15] = 100;
-  midOneTurnSummary.rhythm.hourCounts[23] = 80;
+  midOneTurnSummary.rhythm.hourCounts[23] = 80; // bimodal -> strength 81
   const midInsights = computeNarrativeInsights(midOneTurnSummary);
   midOneTurnSummary.insights = midInsights;
   const midOt = midInsights.find((x) => x.id === "oneturn_vs_deepfocus");
+  const midStreak = midInsights.find((x) => x.id === "longest_streak");
+  const midBimodal = midInsights.find((x) => x.id === "peak_bimodal");
   assert.equal(midOt?.strength, 84);
+  assert.equal(midStreak?.strength, 82);
+  assert.equal(midBimodal?.strength, 81);
+  assert.ok(
+    midInsights.indexOf(midOt) < midInsights.indexOf(midStreak) &&
+      midInsights.indexOf(midStreak) < midInsights.indexOf(midBimodal),
+    "oneturn_vs_deepfocus (84) must rank ahead of longest_streak (82) and peak_bimodal (81)"
+  );
   const midDef = buildControlledDefaultNarrative(midOneTurnSummary);
-  assert.equal(midDef.i18n.zh.deadpan.personaBadge, "TWO PEAKS", "deadpan fallback must follow insight strength order instead of hardcoding oneTurn first");
-  assert.equal(midDef.i18n.en.deadpan.personaBadge, "TWO PEAKS", "EN deadpan fallback must follow insight strength order");
+  assert.equal(midDef.i18n.zh.deadpan.personaBadge, "SELECTIVE FOCUS", "mid-band oneturn_vs_deepfocus (84) outranks peak_bimodal (81)");
+
+  // Stronger contrast signal (sessions_vs_apiequiv 92) still beats mid-band oneturn_vs_deepfocus (84) in deadpan cover
+  const splitStackSummary = structuredClone(midOneTurnSummary);
+  splitStackSummary.tokens.apiEquivalentUSD = 400;
+  splitStackSummary.harnesses = [
+    { ...splitStackSummary.harnesses[0], id: "cursor", name: "Cursor", sessions: 70, apiEquivalentUSD: 80, hasTokenData: true },
+    { ...splitStackSummary.harnesses[1], id: "claude-code", name: "Claude Code", sessions: 30, apiEquivalentUSD: 320, hasTokenData: true },
+  ];
+  const splitInsights = computeNarrativeInsights(splitStackSummary);
+  splitStackSummary.insights = splitInsights;
+  assert.equal(splitInsights[0]?.id, "sessions_vs_apiequiv");
+  const splitDef = buildControlledDefaultNarrative(splitStackSummary);
+  assert.equal(splitDef.i18n.zh.deadpan.personaBadge, "SPLIT STACK", "deadpan fallback must follow insight strength order instead of hardcoding oneTurn first");
+  assert.equal(splitDef.i18n.en.deadpan.personaBadge, "SPLIT STACK", "EN deadpan fallback must follow insight strength order");
 
   // selectPosterHighlights deduplicates by signalType as well as card
   const dupSignalHighlights = selectPosterHighlights(
