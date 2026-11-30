@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-30
+
+### Added
+- Added single-source `senderDossier` per-harness aggregation in `src/aggregate.mjs` for grounded Card 09 letter facts.
+- Added whitelist `narrative-input.json` projection (`buildNarrativeInput` and CLI `--narrative-input` with Mode D `rewriteBlacklist` extraction).
+- Added light and steady cadence insights (`steady_daytime_cadence` and `light_quick_lookup`) for daytime and brief-session profiles.
+
+### Changed
+- Upgraded Card 01 to a single-statement editorial cover (`SNAPSHOT · 年度切片`) with responsive multi-line typography across all 5 art themes, Canvas/Poster/Bento/Receipt exports, and video opening captions, preserving Card 01's SBTI ticket banner and Card 02 while keeping legacy `personaSubtitle` backwards-compatible.
+- Updated Card 09 letter guidance in `SKILL.md` to focus on a single verified scene from `senderDossier` instead of multi-date recaps, and added an explicit guard against repeating `personaTitle` numbers or clock hours inside `coverObservation`.
+- Cleaned `SKILL.md` and built-in fallback copy of residual `……之人` and bureaucratic stamp clichés.
+- Tuned narrative insight strengths (`peak_bimodal` to `81`, `longest_streak` to `82`) so higher-contrast behavioral signals rank ahead of generic clock-peak and streak counts.
+
+### Fixed
+- Prevented silent fallback backfill of `personaSubtitle` in `lintAndNormalizeNarrative` and `mergeNarratives`.
+- Eliminated cross-tool `sessionId` turn leakage in `senderDossier` and anchored hour-matching regexes in `rewriteBlacklist` angle detection.
+- Sanitized duplicate project nouns (`Project #A 项目` -> `Project #A`) while preserving safe word-boundary spacing before digits.
+
 ## [0.1.2] - 2026-11-28
 
 ### Changed
@@ -38,7 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-machine redacted `.sbw.json` export & merge and built-in Agent Checkup (Beta).
 - Multi-harness packaging for Claude Code, Codex, DSH, and standalone Skill ZIP releases, plus interactive GitHub Pages demo.
 
-[Unreleased]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/lonelymoon87/silicon-buddy-wrapped/releases/tag/v0.1.0
