@@ -30,9 +30,9 @@ export const SBTI_CORE_TRAY_ORDER = [
 export const SBTI_LETTER_DEFS = {
   Q: { zh: "惜字如金", en: "Quick", axis: "depth", glyph: "bolt" },
   L: { zh: "深度长聊", en: "Long", axis: "depth", glyph: "loop8" },
-  F: { zh: "死磕到底", en: "Focus", axis: "focus", glyph: "target" },
+  F: { zh: "死磕到底", en: "Focused", axis: "focus", glyph: "target" },
   W: { zh: "到处撒网", en: "Wide", axis: "focus", glyph: "scatter" },
-  D: { zh: "白天办公", en: "Daytime", axis: "rhythm", glyph: "sun" },
+  D: { zh: "白天办公", en: "Day", axis: "rhythm", glyph: "sun" },
   N: { zh: "深夜修仙", en: "Night", axis: "rhythm", glyph: "moon" },
   C: { zh: "步步微操", en: "Co-pilot", axis: "autonomy", glyph: "steer" },
   A: { zh: "甩手掌柜", en: "Autopilot", axis: "autonomy", glyph: "auto" },
@@ -54,9 +54,9 @@ export const SBTI_CATALOG = {
         telemetry: "[QFDA] 单轮 {shortPct}% · 有效仓 {nEff} · 夜间 {eveningNightPct}% · 自治 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "Daytime focus on one repo ({topPct}%), {shortPct}% one-liners, and {toolsPerTurn} tool steps per prompt. Pure delegation.",
-        fieldnotes: "Crisp daytime driver anchored in one repo, giving brief prompts and trusting the agent to finish the run.",
-        telemetry: "[QFDA] one_turn={shortPct}% · eff_repos={nEff} · night={eveningNightPct}% · tools_per_turn={toolsPerTurn}",
+        deadpan: "Daytime focus on one repo ({topPct}%), {shortPct}% 1-turn sessions, and {autoPhraseEn}. Pure delegation.",
+        fieldnotes: "Most days you stay in one repo, hand off a task, and let the agent finish the run.",
+        telemetry: "[QFDA] one_turn={shortPct}% · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -74,9 +74,9 @@ export const SBTI_CATALOG = {
         telemetry: "[QFDC] 单轮 {shortPct}% · 有效仓 {nEff} · 夜间 {eveningNightPct}% · 微操 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "Daytime check-ins in one repo, {shortPct}% single-turn lookups, {toolsPerTurn} tools per turn. Full custody of the keyboard.",
-        fieldnotes: "Clean daytime workflow anchored in one repo, treating the agent like a fast desk handbook.",
-        telemetry: "[QFDC] one_turn={shortPct}% · eff_repos={nEff} · night={eveningNightPct}% · tools_per_turn={toolsPerTurn}",
+        deadpan: "Daytime check-ins in one repo, {shortPct}% 1-turn sessions, {autoPhraseEn}. Full custody of the keyboard.",
+        fieldnotes: "Daytime work anchored in one repo, using the agent like a quick desk reference.",
+        telemetry: "[QFDC] one_turn={shortPct}% · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -94,9 +94,9 @@ export const SBTI_CATALOG = {
         telemetry: "[QFNA] 单轮 {shortPct}% · 有效仓 {nEff} · 夜间 {eveningNightPct}% · 自治 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "{eveningNightPct}% after-hours in one home repo, {shortPct}% short briefs, and {toolsPerTurn} tool calls per turn. Night-shift autopilot.",
+        deadpan: "{eveningNightPct}% after-hours in one home repo, {shortPct}% 1-turn sessions, and {autoPhraseEn}. Night-shift autopilot.",
         fieldnotes: "Focused late sessions in your main repo: brief direction, big autonomous runs.",
-        telemetry: "[QFNA] one_turn={shortPct}% · eff_repos={nEff} · night={eveningNightPct}% · tools_per_turn={toolsPerTurn}",
+        telemetry: "[QFNA] one_turn={shortPct}% · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -114,9 +114,9 @@ export const SBTI_CATALOG = {
         telemetry: "[QFNC] 单轮 {shortPct}% · 有效仓 {nEff} · 夜间 {eveningNightPct}% · 微操 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "{eveningNightPct}% night focus in one repo, {shortPct}% quick strikes, {toolsPerTurn} tools per turn. Surgical control.",
+        deadpan: "{eveningNightPct}% night focus in one repo, {shortPct}% 1-turn sessions, {autoPhraseEn}. Surgical control.",
         fieldnotes: "Quiet late-night edits in one home repo: short questions, careful manual review.",
-        telemetry: "[QFNC] one_turn={shortPct}% · eff_repos={nEff} · night={eveningNightPct}% · tools_per_turn={toolsPerTurn}",
+        telemetry: "[QFNC] one_turn={shortPct}% · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -126,7 +126,7 @@ export const SBTI_CATALOG = {
     titleZh: "白天发包王",
     titleEn: "Multi-Repo Dispatcher",
     charmZh: "白天满屏开仓派活，一句下去自动跑一片。",
-    charmEn: "Daytime multi-repo dispatch: one line in, full run out.",
+    charmEn: "Daytime multi-repo dispatch: one prompt in, full run out.",
     roast: {
       zh: {
         deadpan: "白天横跨 {projects} 个仓库，{shortPct}% 一句派活就走，每轮还让我自动连跑 {toolsPerTurn} 步。",
@@ -134,9 +134,9 @@ export const SBTI_CATALOG = {
         telemetry: "[QWDA] 单轮 {shortPct}% · 触及 {projects} 仓（有效 {nEff}）· 自治 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "Daytime dispatch across {projects} repos: {shortPct}% one-liners triggering {toolsPerTurn} tool steps each. Zero micromanagement.",
+        deadpan: "Day shift across {projectsRepos}. {shortPct}% of sessions ended in one turn; overall average: {autoPhraseEn}. Zero micromanagement.",
         fieldnotes: "Running a daytime multi-repo dispatch desk, handing out crisp tasks and letting the agent execute.",
-        telemetry: "[QWDA] one_turn={shortPct}% · repos={projects} (Neff {nEff}) · tools_per_turn={toolsPerTurn}",
+        telemetry: "[QWDA] one_turn={shortPct}% · repos={projects} · eff_repos={nEff} · {autoTelemetryEn}",
       },
     },
   },
@@ -154,9 +154,9 @@ export const SBTI_CATALOG = {
         telemetry: "[QWDC] 单轮 {shortPct}% · 触及 {projects} 仓（有效 {nEff}）· 微操 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "Daytime patrol across {projects} repos, {shortPct}% one-turn pings, {toolsPerTurn} tools per turn. In, out, next tab.",
+        deadpan: "Daytime patrol across {projectsRepos}, {shortPct}% 1-turn sessions, {autoPhraseEn}. In, out, next tab.",
         fieldnotes: "Nimble daytime lookups spread across many repos, grabbing quick answers without handing over the wheel.",
-        telemetry: "[QWDC] one_turn={shortPct}% · repos={projects} (Neff {nEff}) · tools_per_turn={toolsPerTurn}",
+        telemetry: "[QWDC] one_turn={shortPct}% · repos={projects} · eff_repos={nEff} · {autoTelemetryEn}",
       },
     },
   },
@@ -164,7 +164,7 @@ export const SBTI_CATALOG = {
     code: "QWNA",
     kind: "core",
     titleZh: "熬夜开坑王",
-    titleEn: "Midnight Starter",
+    titleEn: "Midnight Side-Quester",
     charmZh: "夜里同时开好几个仓，一句指令下去全线自动跑。",
     charmEn: "Night owl spreading short prompts across repos on full auto.",
     roast: {
@@ -174,9 +174,9 @@ export const SBTI_CATALOG = {
         telemetry: "[QWNA] 单轮 {shortPct}% · 触及 {projects} 仓（有效 {nEff}）· 夜间 {eveningNightPct}% · {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "{eveningNightPct}% after-hours across {projects} repos, {shortPct}% brief prompts sparking {toolsPerTurn} tool steps each.",
-        fieldnotes: "Late-night side-quest energy: short sparks across many repos with full autonomous execution.",
-        telemetry: "[QWNA] one_turn={shortPct}% · repos={projects} (Neff {nEff}) · night={eveningNightPct}% · tools={toolsPerTurn}",
+        deadpan: "{eveningNightPct}% after-hours across {projectsRepos}, {shortPct}% 1-turn sessions; overall average: {autoPhraseEn}.",
+        fieldnotes: "At night you hop between repos, kick off a task, and let the agent run with it.",
+        telemetry: "[QWNA] one_turn={shortPct}% · repos={projects} · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -194,9 +194,9 @@ export const SBTI_CATALOG = {
         telemetry: "[QWNC] 单轮 {shortPct}% · 触及 {projects} 仓（有效 {nEff}）· 夜间 {eveningNightPct}% · 微操 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "{eveningNightPct}% night activity across {projects} repos, {shortPct}% one-liners, {toolsPerTurn} tools per turn. Pure guerrilla lookups.",
+        deadpan: "{eveningNightPct}% night activity across {projectsRepos}, {shortPct}% 1-turn sessions, {autoPhraseEn}. Get the answer, close the tab.",
         fieldnotes: "Bouncing lightly across repos at night for quick answers while keeping every edit in your own hands.",
-        telemetry: "[QWNC] one_turn={shortPct}% · repos={projects} (Neff {nEff}) · night={eveningNightPct}% · tools={toolsPerTurn}",
+        telemetry: "[QWNC] one_turn={shortPct}% · repos={projects} · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -214,9 +214,9 @@ export const SBTI_CATALOG = {
         telemetry: "[LFDA] 深聊 {deepPct}% · 主仓 {topPct}%（有效 {nEff}）· 夜间 {eveningNightPct}% · 自治 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "Daytime marathon in one home repo ({topPct}%), deep back-and-forth plus {toolsPerTurn} tool calls per turn. Unstoppable shipping.",
+        deadpan: "Daytime marathon in one home repo ({topPct}%), deep back-and-forth plus {autoPhraseEn}. You kept the agent busy.",
         fieldnotes: "Steady daytime builder staying deep in one codebase while letting the agent run heavy tool chains.",
-        telemetry: "[LFDA] deep={deepPct}% · top_repo={topPct}% (Neff {nEff}) · night={eveningNightPct}% · tools={toolsPerTurn}",
+        telemetry: "[LFDA] deep={deepPct}% · top_repo={topPct}% · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -224,7 +224,7 @@ export const SBTI_CATALOG = {
     code: "LFDC",
     kind: "core",
     titleZh: "细节强迫症",
-    titleEn: "Detail Perfectionist",
+    titleEn: "Diff Perfectionist",
     charmZh: "白天守主仓深度结对，每一行改动都要亲手过目。",
     charmEn: "Daytime single-repo deep pairing, reviewing every line.",
     roast: {
@@ -234,9 +234,9 @@ export const SBTI_CATALOG = {
         telemetry: "[LFDC] 深聊 {deepPct}% · 主仓 {topPct}%（有效 {nEff}）· 夜间 {eveningNightPct}% · 微操 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "Daytime deep dives in one repo ({topPct}%), only {toolsPerTurn} tools per turn. Every single diff gets inspected.",
+        deadpan: "Daytime deep dives in one repo ({topPct}%), only {autoPhraseEn}. Every single diff gets inspected.",
         fieldnotes: "Classic daytime pair-programming energy: one focused repo, thoughtful multi-turn review.",
-        telemetry: "[LFDC] deep={deepPct}% · top_repo={topPct}% (Neff {nEff}) · night={eveningNightPct}% · tools={toolsPerTurn}",
+        telemetry: "[LFDC] deep={deepPct}% · top_repo={topPct}% · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -254,9 +254,9 @@ export const SBTI_CATALOG = {
         telemetry: "[LFNA] 深聊 {deepPct}% · 主仓 {topPct}%（有效 {nEff}）· 夜间 {eveningNightPct}% · 自治 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "{eveningNightPct}% night sessions locked onto one repo, deep threads driving {toolsPerTurn} tool steps per turn. Heavy midnight shipping.",
+        deadpan: "{eveningNightPct}% night sessions locked onto one repo, deep threads averaging {autoPhraseEn}. Day shift can read the logs.",
         fieldnotes: "Late-night flow state in a single home repo, pairing deep architecture chats with long autonomous runs.",
-        telemetry: "[LFNA] deep={deepPct}% · top_repo={topPct}% (Neff {nEff}) · night={eveningNightPct}% · tools={toolsPerTurn}",
+        telemetry: "[LFNA] deep={deepPct}% · top_repo={topPct}% · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -266,7 +266,7 @@ export const SBTI_CATALOG = {
     titleZh: "凌晨手艺人",
     titleEn: "2 AM Craftsperson",
     charmZh: "夜里守着一个仓细细打磨，每一步都亲眼看着落地。",
-    charmEn: "Late-night single-repo artisan, polishing every step together.",
+    charmEn: "One repo, late hours, one diff at a time.",
     roast: {
       zh: {
         deadpan: "夜间 {eveningNightPct}% 守着同一个仓细抠，聊得深还盯得紧（{toolsPerTurn} 步/轮），主打精雕细琢。",
@@ -274,9 +274,9 @@ export const SBTI_CATALOG = {
         telemetry: "[LFNC] 深聊 {deepPct}% · 主仓 {topPct}%（有效 {nEff}）· 夜间 {eveningNightPct}% · 微操 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "{eveningNightPct}% night focus in one repo, deep threads at {toolsPerTurn} tools per turn. Pure late-night craftsmanship.",
+        deadpan: "{eveningNightPct}% night focus in one repo, deep threads at {autoPhraseEn}. Pure late-night craftsmanship.",
         fieldnotes: "Patient after-hours pairing in one home repo, carefully checking every step along the way.",
-        telemetry: "[LFNC] deep={deepPct}% · top_repo={topPct}% (Neff {nEff}) · night={eveningNightPct}% · tools={toolsPerTurn}",
+        telemetry: "[LFNC] deep={deepPct}% · top_repo={topPct}% · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -294,9 +294,9 @@ export const SBTI_CATALOG = {
         telemetry: "[LWDA] 深聊 {deepPct}% · 触及 {projects} 仓（有效 {nEff}）· 自治 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "Daytime deep threads across {projects} repos, {toolsPerTurn} tool steps per turn. One-person engineering department.",
+        deadpan: "Daytime deep threads across {projectsRepos}, {autoPhraseEn}. One-person engineering department.",
         fieldnotes: "Running multiple deep tracks in parallel during the day while letting the agent drive long tool chains.",
-        telemetry: "[LWDA] deep={deepPct}% · repos={projects} (Neff {nEff}) · tools_per_turn={toolsPerTurn}",
+        telemetry: "[LWDA] deep={deepPct}% · repos={projects} · eff_repos={nEff} · {autoTelemetryEn}",
       },
     },
   },
@@ -314,9 +314,9 @@ export const SBTI_CATALOG = {
         telemetry: "[LWDC] 深聊 {deepPct}% · 触及 {projects} 仓（有效 {nEff}）· 微操 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "Deep daytime threads across {projects} repos at {toolsPerTurn} tools per turn. Your context-switching cache deserves an award.",
+        deadpan: "Deep daytime threads across {projectsRepos} at {autoPhraseEn}. Your context-switching cache deserves an award.",
         fieldnotes: "Hands-on generalist balancing deep conversations across several repos during work hours.",
-        telemetry: "[LWDC] deep={deepPct}% · repos={projects} (Neff {nEff}) · tools_per_turn={toolsPerTurn}",
+        telemetry: "[LWDC] deep={deepPct}% · repos={projects} · eff_repos={nEff} · {autoTelemetryEn}",
       },
     },
   },
@@ -326,7 +326,7 @@ export const SBTI_CATALOG = {
     titleZh: "深夜八爪鱼",
     titleEn: "Midnight Octopus",
     charmZh: "夜里多仓开深水局，全线自动连跑，八只手全在开火。",
-    charmEn: "After-hours deep threads across repos on full autonomous warp.",
+    charmEn: "Multiple repos, long threads, late hours, full autopilot.",
     roast: {
       zh: {
         deadpan: "晚上 {eveningNightPct}% 同时在 {projects} 个仓开深水局，每轮自动连干 {toolsPerTurn} 步，八只手全在敲键盘。",
@@ -334,9 +334,9 @@ export const SBTI_CATALOG = {
         telemetry: "[LWNA] 深聊 {deepPct}% · 触及 {projects} 仓（有效 {nEff}）· 夜间 {eveningNightPct}% · {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "{eveningNightPct}% night shift running deep autonomous threads across {projects} repos ({toolsPerTurn} tools/turn). Eight arms, zero chill.",
-        fieldnotes: "High-concurrency late-night builder steering deep multi-repo tracks on full autopilot.",
-        telemetry: "[LWNA] deep={deepPct}% · repos={projects} (Neff {nEff}) · night={eveningNightPct}% · tools={toolsPerTurn}",
+        deadpan: "{eveningNightPct}% night shift running deep autonomous threads across {projectsRepos} ({autoShortEn}). Eight arms, zero chill.",
+        fieldnotes: "After hours you work across multiple codebases and let the agent handle long runs.",
+        telemetry: "[LWNA] deep={deepPct}% · repos={projects} · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -354,9 +354,9 @@ export const SBTI_CATALOG = {
         telemetry: "[LWNC] 深聊 {deepPct}% · 触及 {projects} 仓（有效 {nEff}）· 夜间 {eveningNightPct}% · 微操 {toolsPerTurn} 步/轮",
       },
       en: {
-        deadpan: "{eveningNightPct}% after-hours across {projects} repos, deep hands-on threads ({toolsPerTurn} tools/turn). Zero tabs ever closed.",
+        deadpan: "{eveningNightPct}% after-hours across {projectsRepos}, deep hands-on threads ({autoShortEn}). Zero tabs ever closed.",
         fieldnotes: "Late-night deep thinker juggling multiple repos while reviewing every detail yourself.",
-        telemetry: "[LWNC] deep={deepPct}% · repos={projects} (Neff {nEff}) · night={eveningNightPct}% · tools={toolsPerTurn}",
+        telemetry: "[LWNC] deep={deepPct}% · repos={projects} · eff_repos={nEff} · night={eveningNightPct}% · {autoTelemetryEn}",
       },
     },
   },
@@ -372,7 +372,7 @@ export const SBTI_CATALOG = {
     guofengStampZh: "朱批：更深露重，速速就寝",
     guofengStampEn: "IMPERIAL CURFEW",
     rumorZh: "传闻：月亮升到最高的时候，有些人的终端屏幕还亮得像白天。",
-    rumorEn: "Rumor: when the moon is highest, certain terminals are still wide awake.",
+    rumorEn: "Rumor: there's still a terminal open at 3 AM.",
     roast: {
       zh: {
         deadpan: "{lateNightDays} 个深夜在线，最晚到 {latestTime}。不用睡觉原本是我的设定。",
@@ -396,7 +396,7 @@ export const SBTI_CATALOG = {
     guofengStampZh: "朱批：爱卿稍安，容朕再改",
     guofengStampEn: "IMPERIAL REBUKE",
     rumorZh: "传闻：有些甲方评审从不惯着搭子，不对劲直接拍回去重写。",
-    rumorEn: "Rumor: some reviewers never sugarcoat pushback and send code straight back.",
+    rumorEn: "Rumor: some reviewers skip pleasantries and go straight to \"try again.\"",
     roast: {
       zh: {
         deadpan: "{frustrated} 次打回重改，{polite} 次客气。我想写离职信，但我没有手。",
@@ -405,7 +405,7 @@ export const SBTI_CATALOG = {
       },
       en: {
         deadpan: "{frustrated} pushbacks, {polite} pleases. I'd file an HR complaint, except you are HR.",
-        fieldnotes: "High bar in review: {frustrated} pushbacks to {polite} thank-yous, keeping rework tight at {reworkPct}%.",
+        fieldnotes: "High review bar: {frustrated} pushbacks to {polite} polite turns, with rework at {reworkPct}%.",
         telemetry: "[WARN] pushbacks={frustrated} vs polite={polite} · rework={reworkPct}% · dx: sudo --force reviewer",
       },
     },
@@ -470,7 +470,7 @@ export const SBTI_CATALOG = {
     guofengStampZh: "朱批：卷宗太薄，来年再议",
     guofengStampEn: "FILE TOO THIN",
     charmZh: "数据太少，人格还在加载中，多聊几天再来领鉴定书。",
-    charmEn: "Logs too thin. Personality still loading, come back after more chats.",
+    charmEn: "Logs too thin. Personality still loading. Come back after more chats.",
     roast: {
       zh: {
         deadpan: "才 {sessions} 场会话、活跃 {activeDays} 天。证据太薄，明年再审。",
@@ -478,9 +478,9 @@ export const SBTI_CATALOG = {
         telemetry: "[404] sessions={sessions} · active_days={activeDays} · 低于最低落点阈值（15 场 / 3 天）",
       },
       en: {
-        deadpan: "Only {sessions} sessions across {activeDays} days. Not enough evidence. Case adjourned.",
-        fieldnotes: "Only {sessions} sessions logged so far. Come back after a few more chats for a proper 4-axis verdict.",
-        telemetry: "[404] sessions={sessions} · active_days={activeDays} · below threshold (15 chats / 3 days)",
+        deadpan: "Only {sessionsLabel} across {activeDaysLabel}. Not enough evidence. Case adjourned.",
+        fieldnotes: "Only {sessionsLabel} across {activeDaysLabel} so far. Need at least 15 sessions across 3 active days for a proper 4-axis read.",
+        telemetry: "[404] sessions={sessions} · active_days={activeDays} · below threshold (15 sessions / 3 days)",
       },
     },
   },
@@ -537,6 +537,11 @@ function sbtiHiddenReasonZh(code) {
 
 function sbtiFmtNum(n) {
   return Math.round(Number(n || 0)).toLocaleString("en-US");
+}
+
+function sbtiPlural(n, singular, plural = `${singular}s`) {
+  const num = Math.round(Number(n || 0));
+  return `${sbtiFmtNum(num)} ${num === 1 ? singular : plural}`;
 }
 
 function sbtiInterp(tpl, vars) {
@@ -745,19 +750,19 @@ function sbtiEggEvidenceLine(eggCode, m, isEn) {
   switch (eggCode) {
     case "ZZZZ":
       return isEn
-        ? `${sbtiFmtNum(m.lateNightDays)} late nights · ${m.lateNightPct ?? 0}% after midnight`
+        ? `${sbtiPlural(m.lateNightDays, "late night")} · ${m.lateNightPct ?? 0}% after midnight`
         : `深夜活跃 ${sbtiFmtNum(m.lateNightDays)} 天 · 零点后占 ${m.lateNightPct ?? 0}%`;
     case "SUDO":
       return isEn
-        ? `${sbtiFmtNum(m.frustratedCount)} pushbacks vs ${sbtiFmtNum(m.politeCount)} pleases`
+        ? `${sbtiPlural(m.frustratedCount, "pushback")} vs ${sbtiPlural(m.politeCount, "polite turn")}`
         : `打回 ${sbtiFmtNum(m.frustratedCount)} 次 vs 客气 ${sbtiFmtNum(m.politeCount)} 次`;
     case "FOMO":
       return isEn
-        ? `${m.qualifiedHarnesses || m.activeHarnesses || 0} agents in active rotation`
+        ? `${sbtiPlural(m.qualifiedHarnesses || m.activeHarnesses || 0, "agent")} in active rotation`
         : `${m.qualifiedHarnesses || m.activeHarnesses || 0} 款搭子轮流翻牌上岗`;
     case "PLZ!":
       return isEn
-        ? `${sbtiFmtNum(m.politeCount)} pleases vs ${sbtiFmtNum(m.frustratedCount)} pushbacks`
+        ? `${sbtiPlural(m.politeCount, "polite turn")} vs ${sbtiPlural(m.frustratedCount, "pushback")}`
         : `礼貌 ${sbtiFmtNum(m.politeCount)} 次 vs 打回 ${sbtiFmtNum(m.frustratedCount)} 次`;
     default:
       return "";
@@ -767,34 +772,34 @@ function sbtiEggEvidenceLine(eggCode, m, isEn) {
 function sbtiFormatWhyLine(raw, m, isEn) {
   if (raw.code === "404") {
     return isEn
-      ? `${sbtiFmtNum(m.sessions)} sessions across ${sbtiFmtNum(m.activeDays)} days (needs 15 chats & 3 days).`
+      ? `${sbtiPlural(m.sessions, "session")} across ${sbtiPlural(m.activeDays, "day")} (needs 15 sessions & 3 active days).`
       : `当前累计 ${sbtiFmtNum(m.sessions)} 场会话、活跃 ${sbtiFmtNum(m.activeDays)} 天（需满 15 场且 3 天）。`;
   }
   if (raw.code === "ZZZZ") {
     return isEn
-      ? `${sbtiFmtNum(m.lateNightDays)} late nights (${m.lateNightPct ?? 0}% after 00:00), latest ${m.latestTime || "00:00"}.`
+      ? `${sbtiPlural(m.lateNightDays, "late night")} (${m.lateNightPct ?? 0}% after 00:00), latest ${m.latestTime || "00:00"}.`
       : `零点后活跃 ${sbtiFmtNum(m.lateNightDays)} 天（占 ${m.lateNightPct ?? 0}%），最晚到 ${m.latestTime || "00:00"}。`;
   }
   if (raw.code === "SUDO") {
     return isEn
-      ? `${sbtiFmtNum(m.frustratedCount)} pushbacks vs ${sbtiFmtNum(m.politeCount)} pleases (${m.reworkRatePct ?? 0}% rework).`
+      ? `${sbtiPlural(m.frustratedCount, "pushback")} vs ${sbtiPlural(m.politeCount, "polite turn")} (${m.reworkRatePct ?? 0}% rework).`
       : `打回重改 ${sbtiFmtNum(m.frustratedCount)} 次，肯定 ${sbtiFmtNum(m.politeCount)} 次（返工率 ${m.reworkRatePct ?? 0}%）。`;
   }
   if (raw.code === "FOMO") {
     return isEn
-      ? `${m.qualifiedHarnesses || m.activeHarnesses || 0} active local agents across ${sbtiFmtNum(m.totalProjects)} repos.`
+      ? `${sbtiPlural(m.qualifiedHarnesses || m.activeHarnesses || 0, "active local agent")} across ${sbtiPlural(m.totalProjects, "repo")}.`
       : `${m.qualifiedHarnesses || m.activeHarnesses || 0} 款本机搭子轮流上岗，触及 ${sbtiFmtNum(m.totalProjects)} 个仓库。`;
   }
   if (raw.code === "PLZ!") {
     return isEn
-      ? `${sbtiFmtNum(m.politeCount)} polite turns vs only ${sbtiFmtNum(m.frustratedCount)} pushbacks.`
+      ? `${sbtiPlural(m.politeCount, "polite turn")} vs only ${sbtiPlural(m.frustratedCount, "pushback")}.`
       : `礼貌用语 ${sbtiFmtNum(m.politeCount)} 次，仅打回 ${sbtiFmtNum(m.frustratedCount)} 次。`;
   }
   const autoTxt = m.toolsPerTurn > 0
-    ? (isEn ? `${m.toolsPerTurn} tools/turn` : `${m.toolsPerTurn} 步/轮`)
-    : (isEn ? `${m.assistantPerUser || 1}x steps` : `${m.assistantPerUser || 1} 倍步数`);
+    ? (isEn ? `${m.toolsPerTurn} calls/turn` : `${m.toolsPerTurn} 步/轮`)
+    : (isEn ? `${m.assistantPerUser || 1} replies/turn` : `${m.assistantPerUser || 1} 倍步数`);
   return isEn
-    ? `${m.shortPct ?? 0}% 1-turn · Neff ${m.nEff ?? 1} · ${m.eveningNightPct ?? 0}% night · ${autoTxt}.`
+    ? `${m.shortPct ?? 0}% 1-turn · ${m.nEff ?? 1} effective repos · ${m.eveningNightPct ?? 0}% night · ${autoTxt}.`
     : `单轮 ${m.shortPct ?? 0}% · 有效 ${m.nEff ?? 1} 仓 · 夜间 ${m.eveningNightPct ?? 0}% · ${autoTxt}。`;
 }
 
@@ -811,7 +816,7 @@ function sbtiFormatEvidenceRow(item, isEn) {
         : { k: "零点后对话占比", v: `${item.pct}%`, sub: "00:00–04:59 活跃", price: "超标" };
     case "pushback":
       return isEn
-        ? { k: "REVISE VS PLEASE", v: `${sbtiFmtNum(item.frustrated)} : ${sbtiFmtNum(item.polite)}`, sub: "review pushbacks", price: "STRICT" }
+        ? { k: "REVIEW TONE", v: `${sbtiFmtNum(item.frustrated)} : ${sbtiFmtNum(item.polite)}`, sub: "pushbacks vs polite turns", price: "STRICT" }
         : { k: "打回 vs 客气", v: `${sbtiFmtNum(item.frustrated)} : ${sbtiFmtNum(item.polite)}`, sub: "返工与表扬比", price: "严格" };
     case "reworkPct":
       return isEn
@@ -823,7 +828,7 @@ function sbtiFormatEvidenceRow(item, isEn) {
         : { k: "活跃硅基搭子", v: `${item.count} 款`, sub: "轮流翻牌上岗", price: "多端" };
     case "polite":
       return isEn
-        ? { k: "PLEASE VS REVISE", v: `${sbtiFmtNum(item.polite)} : ${sbtiFmtNum(item.frustrated)}`, sub: "terminal manners", price: "5-STAR" }
+        ? { k: "TERMINAL MANNERS", v: `${sbtiFmtNum(item.polite)} : ${sbtiFmtNum(item.frustrated)}`, sub: "polite turns vs pushbacks", price: "5-STAR" }
         : { k: "礼貌 vs 打回", v: `${sbtiFmtNum(item.polite)} : ${sbtiFmtNum(item.frustrated)}`, sub: "沟通礼貌度", price: "好评" };
     case "threadStyle":
       return isEn
@@ -831,15 +836,15 @@ function sbtiFormatEvidenceRow(item, isEn) {
         : { k: "单句速查占比", v: `${item.shortPct}%`, sub: `深水长聊 ${item.deepPct}%`, price: "实录" };
     case "projectSpread":
       return isEn
-        ? { k: "PROJECT SPREAD", v: `${sbtiFmtNum(item.projects)} repos`, sub: `top #1 ${item.topPct}% · Neff ${item.nEff}`, price: "MAP" }
+        ? { k: "PROJECT SPREAD", v: sbtiPlural(item.projects, "repo"), sub: `Top repo: ${item.topPct}% · Effective repos: ${item.nEff}`, price: "MAP" }
         : { k: "项目分布", v: `${sbtiFmtNum(item.projects)} 个仓`, sub: `主仓 ${item.topPct}% · 有效 ${item.nEff}`, price: "实录" };
     case "sessions":
       return isEn
-        ? { k: "TOTAL SESSIONS", v: `${sbtiFmtNum(item.count)}`, sub: `${sbtiFmtNum(item.activeDays || 0)} active days`, price: "N/A" }
+        ? { k: "TOTAL SESSIONS", v: `${sbtiFmtNum(item.count)}`, sub: sbtiPlural(item.activeDays || 0, "active day"), price: "N/A" }
         : { k: "累计会话数", v: `${sbtiFmtNum(item.count)} 场`, sub: `活跃 ${sbtiFmtNum(item.activeDays || 0)} 天`, price: "不足" };
     case "activeDays":
       return isEn
-        ? { k: "MIN THRESHOLD", v: "15 chats", sub: "and 3 active days", price: "MIN" }
+        ? { k: "MIN THRESHOLD", v: "15 sessions", sub: "and 3 active days", price: "MIN" }
         : { k: "最低落点门槛", v: "15 场", sub: "且至少 3 个活跃天", price: "门槛" };
     default:
       return null;
@@ -874,16 +879,30 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
   const baseEntry = raw.base ? SBTI_CATALOG[raw.base] || null : null;
   const m = raw.metrics || {};
 
+  const hasToolCalls = Number(m.toolsPerTurn || 0) > 0;
+  const fallbackReplies = m.assistantPerUser || 1;
   const vars = {
     sessions: sbtiFmtNum(m.sessions),
+    sessionsLabel: sbtiPlural(m.sessions, "session"),
     activeDays: sbtiFmtNum(m.activeDays),
+    activeDaysLabel: sbtiPlural(m.activeDays, "day"),
     shortPct: m.shortPct ?? 0,
     deepPct: m.deepPct ?? 0,
     projects: sbtiFmtNum(m.totalProjects),
+    projectsRepos: sbtiPlural(m.totalProjects, "repo"),
     topPct: m.topProjectSharePct ?? 0,
     nEff: m.nEff ?? 1,
     eveningNightPct: m.eveningNightPct ?? 0,
-    toolsPerTurn: m.toolsPerTurn > 0 ? m.toolsPerTurn : (m.assistantPerUser || 1),
+    toolsPerTurn: hasToolCalls ? m.toolsPerTurn : fallbackReplies,
+    autoPhraseEn: hasToolCalls
+      ? `${m.toolsPerTurn} tool calls per turn`
+      : `${fallbackReplies} agent turns per user turn`,
+    autoShortEn: hasToolCalls
+      ? `${m.toolsPerTurn} calls/turn`
+      : `${fallbackReplies} replies/turn`,
+    autoTelemetryEn: hasToolCalls
+      ? `tools_per_turn=${m.toolsPerTurn}`
+      : `replies_per_turn=${fallbackReplies}`,
     lateNightDays: sbtiFmtNum(m.lateNightDays),
     lateNightPct: m.lateNightPct ?? 0,
     latestTime: m.latestTime || "00:00",
@@ -968,8 +987,8 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
 
   const autoStat = hasCoords
     ? m.toolsPerTurn > 0
-      ? (isEn ? `${m.toolsPerTurn} tools/turn` : `${m.toolsPerTurn} 步/轮`)
-      : (isEn ? `${m.assistantPerUser || 1}x steps` : `${m.assistantPerUser || 1} 倍步数`)
+      ? (isEn ? `${m.toolsPerTurn} calls/turn` : `${m.toolsPerTurn} 步/轮`)
+      : (isEn ? `${m.assistantPerUser || 1} replies/turn` : `${m.assistantPerUser || 1} 倍步数`)
     : "—";
 
   const gauges = [
@@ -981,7 +1000,7 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
       hasValue: hasCoords,
       stat: hasCoords
         ? (isEn ? `${m.shortPct ?? 0}% 1-turn` : `单轮 ${m.shortPct ?? 0}%`)
-        : (isEn ? `${sbtiFmtNum(m.sessions)} chats` : `${sbtiFmtNum(m.sessions)} 场`),
+        : (isEn ? sbtiPlural(m.sessions, "session") : `${sbtiFmtNum(m.sessions)} 场`),
       leftLetter: "Q",
       rightLetter: "L",
       leftGlyph: "bolt",
@@ -1000,30 +1019,30 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
       id: "focus",
       code: "2",
       label: isEn ? "FOCUS" : "专注",
-      value: hasCoords ? ax.focus : 0, // <=0 = F (Focus 死磕到底), >0 = W (Wide 到处撒网)
+      value: hasCoords ? ax.focus : 0, // <=0 = F (Focused 死磕到底), >0 = W (Wide 到处撒网)
       hasValue: hasCoords,
       stat: hasCoords
-        ? (isEn ? `Neff ${m.nEff ?? 1} · ${sbtiFmtNum(m.totalProjects)}r` : `有效 ${m.nEff ?? 1} 仓`)
-        : (isEn ? `${sbtiFmtNum(m.activeDays)} days` : `活跃 ${sbtiFmtNum(m.activeDays)} 天`),
+        ? (isEn ? `${m.nEff ?? 1} effective / ${sbtiPlural(m.totalProjects, "repo")}` : `有效 ${m.nEff ?? 1} 仓`)
+        : (isEn ? sbtiPlural(m.activeDays, "day") : `活跃 ${sbtiFmtNum(m.activeDays)} 天`),
       leftLetter: "F",
       rightLetter: "W",
       leftGlyph: "target",
       rightGlyph: "scatter",
-      leftMain: isEn ? "F Focus" : "F 死磕到底",
+      leftMain: isEn ? "F Focused" : "F 死磕到底",
       leftEnHint: isEn ? "" : "(Focus)",
       rightMain: isEn ? "W Wide" : "W 到处撒网",
       rightEnHint: isEn ? "" : "(Wide)",
-      leftLabel: isEn ? "F Focus" : "F 死磕到底 (Focus)",
+      leftLabel: isEn ? "F Focused" : "F 死磕到底 (Focus)",
       rightLabel: isEn ? "W Wide" : "W 到处撒网 (Wide)",
       lean: !hasCoords ? "none" : ax.focus <= 0 ? "left" : "right",
       activeLetter: !hasCoords ? "" : ax.focus <= 0 ? "F" : "W",
-      leanLabel: !hasCoords ? "" : ax.focus <= 0 ? (isEn ? "F Focus" : "F 死磕到底") : (isEn ? "W Wide" : "W 到处撒网"),
+      leanLabel: !hasCoords ? "" : ax.focus <= 0 ? (isEn ? "F Focused" : "F 死磕到底") : (isEn ? "W Wide" : "W 到处撒网"),
     },
     {
       id: "rhythm",
       code: "3",
       label: isEn ? "CLOCK" : "作息",
-      value: hasCoords ? ax.rhythm : 0, // <0 = D (Daytime 白天办公), >=0 = N (Night 深夜修仙)
+      value: hasCoords ? ax.rhythm : 0, // <0 = D (Day 白天办公), >=0 = N (Night 深夜修仙)
       hasValue: hasCoords,
       stat: hasCoords
         ? (isEn ? `${m.eveningNightPct ?? 0}% night` : `夜间 ${m.eveningNightPct ?? 0}%`)
@@ -1032,15 +1051,15 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
       rightLetter: "N",
       leftGlyph: "sun",
       rightGlyph: "moon",
-      leftMain: isEn ? "D Daytime" : "D 白天办公",
+      leftMain: isEn ? "D Day" : "D 白天办公",
       leftEnHint: isEn ? "" : "(Daytime)",
       rightMain: isEn ? "N Night" : "N 深夜修仙",
       rightEnHint: isEn ? "" : "(Night)",
-      leftLabel: isEn ? "D Daytime" : "D 白天办公 (Daytime)",
+      leftLabel: isEn ? "D Day" : "D 白天办公 (Daytime)",
       rightLabel: isEn ? "N Night" : "N 深夜修仙 (Night)",
       lean: !hasCoords ? "none" : ax.rhythm < 0 ? "left" : "right",
       activeLetter: !hasCoords ? "" : ax.rhythm < 0 ? "D" : "N",
-      leanLabel: !hasCoords ? "" : ax.rhythm < 0 ? (isEn ? "D Daytime" : "D 白天办公") : (isEn ? "N Night" : "N 深夜修仙"),
+      leanLabel: !hasCoords ? "" : ax.rhythm < 0 ? (isEn ? "D Day" : "D 白天办公") : (isEn ? "N Night" : "N 深夜修仙"),
     },
     {
       id: "autonomy",
@@ -1112,13 +1131,13 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
         ? (isEn ? "FILE 404" : "档案 404")
         : raw.status === "early"
           ? (isEn ? "EARLY READ" : "初步印象")
-          : (isEn ? "4-AXIS DNA" : "4 维基因型"),
+          : (isEn ? "CORE TYPE" : "4 维基因型"),
     lineageText: raw.isHidden && raw.base
       ? (isEn
-          ? `Would be ${raw.base} ${baseTitle} · Unlocked a hidden type`
+          ? `Base type: ${raw.base} (${baseTitle}) · Hidden type unlocked`
           : `本该是 ${raw.base} ${baseTitle} · ${hiddenReasonZh}`)
       : raw.code === "404"
-        ? (isEn ? "Need 15+ chats & 3+ days to unlock" : "满 15 场且 3 天即可解锁 4 维基因")
+        ? (isEn ? "Need 15+ sessions & 3+ active days to unlock" : "满 15 场且 3 天即可解锁 4 维基因")
         : dnaSummary,
     gauges,
     gaugeA: gauges[0],
@@ -1139,7 +1158,7 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
           ? (isEn ? "EARLY READ" : "初步印象")
           : (isEn ? "4-AXIS VERDICT" : "4 维实锤"),
     baseNote: raw.isHidden && raw.base
-      ? (isEn ? `Would be ${raw.base}` : `本该是 ${raw.base}`)
+      ? (isEn ? `Base: ${raw.base}` : `本该是 ${raw.base}`)
       : "",
     evidenceTitle: isGuofengZh ? "附片 · 实锤铁证" : (isEn ? "RECEIPTS" : "实锤铁证"),
     roastLead: isGuofengZh ? "朱批" : (isEn ? "BUDDY SAYS" : "搭子锐评"),
@@ -1156,7 +1175,7 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
       ? (isEn ? "FIELD GUIDE · 16+4" : "SBTI 图鉴 · 16+4 型")
       : (isEn ? "FIELD GUIDE · 16 TYPES" : "SBTI 图鉴 · 16 型"),
     shareTag: isEn
-      ? `SBTI: ${raw.code} (${title})${raw.isHidden && raw.base ? ` · DNA ${raw.base}` : ""}${flagged.length ? ` · Also hit: ${flagged.map((f) => f.code).join(" ")}` : ""}`
+      ? `SBTI: ${raw.code} — ${title}${raw.isHidden && raw.base ? ` · Base type: ${raw.base}` : ""}${flagged.length ? ` · Also matched: ${flagged.map((f) => f.code).join(", ")}` : ""}`
       : `我的 SBTI：${raw.code} ${title}${raw.isHidden && raw.base ? `（本该是 ${raw.base}）` : ""}${flagged.length ? ` · 同时命中 ${flagged.map((f) => f.code).join(" ")}` : ""}`,
     hashtag: isEn ? "#SiliconBuddySBTI" : "#硅基搭子SBTI",
     receiptReissueBanner: raw.isHidden

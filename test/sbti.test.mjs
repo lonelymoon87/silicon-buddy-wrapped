@@ -209,11 +209,11 @@ test("All 21 SBTI catalog entries (16 core + 4 hidden + 404) render cleanly acro
   assert.equal(SBTI_LETTER_DEFS.L.zh, "深度长聊");
   assert.equal(SBTI_LETTER_DEFS.L.en, "Long");
   assert.equal(SBTI_LETTER_DEFS.F.zh, "死磕到底");
-  assert.equal(SBTI_LETTER_DEFS.F.en, "Focus");
+  assert.equal(SBTI_LETTER_DEFS.F.en, "Focused");
   assert.equal(SBTI_LETTER_DEFS.W.zh, "到处撒网");
   assert.equal(SBTI_LETTER_DEFS.W.en, "Wide");
   assert.equal(SBTI_LETTER_DEFS.D.zh, "白天办公");
-  assert.equal(SBTI_LETTER_DEFS.D.en, "Daytime");
+  assert.equal(SBTI_LETTER_DEFS.D.en, "Day");
   assert.equal(SBTI_LETTER_DEFS.N.zh, "深夜修仙");
   assert.equal(SBTI_LETTER_DEFS.N.en, "Night");
   assert.equal(SBTI_LETTER_DEFS.C.zh, "步步微操");

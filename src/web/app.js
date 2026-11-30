@@ -9,10 +9,12 @@ import {
   TONE_KEYS,
   barcodeBars,
   buildShareSummaryText,
+  buildVideoDescriptionText,
   buildViewModel,
   escHtml,
   firstSentenceOf,
   fmtHour,
+  fmtPlural,
   getCardMeta,
   getCoverTitleMeta,
   getSealArcSpec,
@@ -76,7 +78,7 @@ function appBuildRewritePrompt(isEn, summary) {
   const periodZh = summary?.period?.labelZh || (summary?.year ? `${summary.year} 年度` : "当前周期");
   const periodEn = summary?.period?.labelEn || (summary?.year ? `${summary.year} WRAPPED` : "current");
   if (isEn) {
-    return `Using the silicon-buddy-wrapped skill, skip re-scanning and rewrite my existing "${periodEn}" report with fresh data angles and phrasing, then rebuild it. Optional style note (send as-is or edit): [warmer / understated / sharper]`;
+    return `Use silicon-buddy-wrapped to rewrite my "${periodEn}" report from the existing scan. Highlight different stats, keep every number unchanged, and rebuild the report. Preferred voice: [pick one: warmer / understated / sharper]`;
   }
   return `用硅基搭子总结（silicon-buddy-wrapped）跳过重新扫描，基于「${periodZh}」已有统计换一组全新的数据切面与句式重写文案并重新生成报告。补充偏好（可直接发送或修改）：【更冷面犀利 / 更温和走心 / 偏极客克制】`;
 }
@@ -491,7 +493,7 @@ function appRenderBody(cardId, M) {
         </div>
         <div class="bt-row bt-row-2">
           <div class="bt-tile bt-stack">
-            <div class="bt-k">${M.isEn ? "PRIMARY DRIVER & MODEL" : "头号搭子 & 本命模型"}</div>
+            <div class="bt-k">${M.isEn ? "TOP AGENT & MODEL" : "头号搭子 & 本命模型"}</div>
             ${
               b.topAgent
                 ? `<div class="bt-line"><span class="bt-ic-name">${iconSvg(resolveAgentIconId(b.topAgent.id), 17)}<b>${escHtml(b.topAgent.name)}</b></span><em>${escHtml(b.topAgent.pct)}</em></div>`
@@ -504,14 +506,14 @@ function appRenderBody(cardId, M) {
             }
           </div>
           <div class="bt-tile bt-chain">
-            <div class="bt-k">${M.isEn ? "MAX AUTO CHAIN" : "最长无人连跑"}</div>
+            <div class="bt-k">${M.isEn ? "LONGEST TOOL RUN" : "最长无人连跑"}</div>
             <div class="bt-big" data-countup>${escHtml(b.maxSteps)}</div>
             <div class="bt-meta">${M.isEn ? `${escHtml(b.toolCalls)} calls` : `共 ${escHtml(b.toolCalls)} 次调用`}</div>
           </div>
         </div>
         <div class="bt-row bt-row-3">
           <div class="bt-tile bt-night">
-            <div class="bt-k">${M.isEn ? "LATEST WATCH" : "最晚一战"}</div>
+            <div class="bt-k">${M.isEn ? (M.milestones?.isLate ? "LATEST SESSION" : "BUSIEST HOUR") : "最晚一战"}</div>
             <div class="bt-big-sm">${escHtml(b.latestTime)}</div>
             <div class="bt-meta">${M.isEn ? `${escHtml(b.lateDays)} late nights` : `${escHtml(b.lateDays)} 天深夜活跃`}</div>
           </div>
@@ -928,7 +930,7 @@ function appRenderBody(cardId, M) {
         .join("");
       bottomBandHtml = `<div class="sbti-dna-strip">
         <div class="sbti-dna-meta">
-          <strong class="sbti-dna-h">${M.isEn ? "4-AXIS DNA" : "四维人格解码"}</strong>
+          <strong class="sbti-dna-h">${M.isEn ? "CORE TYPE" : "四维人格解码"}</strong>
           <span class="sbti-dna-sub">${escHtml(sb.isFallback ? (M.isEn ? "SAMPLE < 15" : "样本不足") : `${sb.base || sb.code} · 16 TYPES`)}</span>
         </div>
         <div class="sbti-dna-cells">${dnaCellsHtml}</div>
@@ -1206,11 +1208,11 @@ function appRenderEvalModal(M) {
   const counts = { green: 0, yellow: 0, red: 0 };
   items.forEach((it) => { counts[it.status] = (counts[it.status] || 0) + 1; });
   const L = isEn
-    ? { green: "Healthy", yellow: "Watch", red: "Alert", n: (k) => `${k} metrics`, m: (k) => `${k} agents` }
+    ? { green: "Healthy", yellow: "Watch", red: "Alert", n: (k) => fmtPlural(k, "metric"), m: (k) => fmtPlural(k, "agent") }
     : { green: "正常", yellow: "关注", red: "异常", n: (k) => `${k} 项`, m: (k) => `${k} 端` };
 
   document.getElementById("evalKicker").textContent = isEn
-    ? `Agent Checkup Pulse · ${M.exactRange}`
+    ? `Agent Checkup · ${M.exactRange}`
     : `Agent 体检初诊 · ${M.exactRange}`;
   document.getElementById("evalTitle").textContent = ev.title;
   document.getElementById("evalSample").textContent = ev.sampleText || "";
@@ -1341,7 +1343,7 @@ function appSyncAboutModal(M) {
 
   document.getElementById("aboutPrivacyH").innerHTML = `<span>${isEn ? "Privacy" : "隐私说明"}</span>`;
   document.getElementById("aboutPrivacy").textContent = isEn
-    ? "Raw conversation logs are scanned strictly on your computer and never uploaded. Only a redacted summary of numbers (zero prompts, zero real paths) is read by your active Agent if you ask it to write copy. Images and videos are rendered 100% locally."
+    ? "Silicon Buddy scans your logs on your machine and never uploads raw transcripts. If you ask your coding agent to write copy, it only reads a redacted stats summary with no prompts or real paths. Images and videos render locally."
     : "原始对话日志仅在你本机只读扫描，绝不上传第三方服务器；仅将不含原句与真实路径的脱敏统计摘要交给你正在使用的 Agent 执笔文案。图片与视频全部在本机浏览器渲染保存。";
 
   const audioBank = getVideoAudioBankSummary();
@@ -1358,8 +1360,8 @@ function appSyncAboutModal(M) {
       <dt>Tokens</dt><dd>Input + output tokens from local logs, de-duplicated per turn (excludes repeated cache reads).</dd>
       <dt>Cost</dt><dd>Estimated from a built-in public API price snapshot (unmatched models use a fallback rate), not your actual subscription bill.</dd>
       <dt>Active hours</dt><dd>Estimated by summing adjacent event gaps within 15 minutes (isolated activities count as 2 minutes).</dd>
-      <dt>Tools & Skills</dt><dd>Native harness primitives (file I/O, shell, grep) are excluded so the ranking highlights MCP, 3rd-party tools, and custom skills.</dd>
-      <dt>Agent Checkup</dt><dd>Rework friction, P90 tool-chain depth, short-session share, and night correction drift. Sample sizes appear in the Agent Checkup panel.</dd>
+      <dt>Tools & Skills</dt><dd>Built-in file, shell, and grep tools are excluded so the ranking highlights MCP tools, third-party tools, and custom skills.</dd>
+      <dt>Agent Checkup</dt><dd>Rework rate, P90 tool-chain length, short-session share, and after-midnight corrections. Sample sizes appear in the Agent Checkup panel.</dd>
       <dt>Soundtracks</dt><dd>${escHtml(soundtrackNoteEn)}</dd>
     `
     : `
@@ -1516,7 +1518,7 @@ function appRenderPosterModal(M, modeOverride = null, { inspectCardId = null } =
     canvas = renderWideBentoCanvas(viewState);
     document.getElementById("posterKicker").textContent = `${isEn ? "WIDE BENTO" : "横版战报"} · 16:9 · ${skinLabel}`;
     document.getElementById("posterTitle").textContent = isEn ? "16:9 Wide Bento Preview" : "16:9 横版战报预览";
-    document.getElementById("posterNote").textContent = isEn ? "16:9 · 1920×1080 PNG · Ready for X / Bilibili" : "16:9 · 1920×1080 PNG · 适配 X / B站横图";
+    document.getElementById("posterNote").textContent = isEn ? "16:9 · 1920×1080 PNG" : "16:9 · 1920×1080 PNG · 适配 X / B站横图";
     if (dlBtn) dlBtn.textContent = isEn ? "Download 16:9 Bento PNG" : "下载 16:9 横版战报";
   } else if (mode === "receipt") {
     canvas = renderLongReceiptCanvas(viewState);
@@ -1646,12 +1648,12 @@ function appSyncVideoMusicUi(isEn) {
     const playing = appState.videoMusicPreviewing;
     prevBtn.classList.toggle("is-playing", playing);
     prevBtn.disabled = Boolean(appState.recording);
-    prevBtn.title = playing ? (isEn ? "Stop audition" : "停止试听") : (isEn ? "Audition 5s music" : "试听 5 秒纯音乐");
+    prevBtn.title = playing ? (isEn ? "Stop preview" : "停止试听") : (isEn ? "Preview 5s" : "试听 5 秒纯音乐");
     prevBtn.setAttribute("aria-label", prevBtn.title);
     const svg = playing
       ? `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" stroke="none" /></svg>`
       : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none" /></svg>`;
-    const lbl = playing ? (isEn ? "Stop" : "停止") : (isEn ? "Audition" : "试听");
+    const lbl = playing ? (isEn ? "Stop" : "停止") : (isEn ? "Preview" : "试听");
     prevBtn.innerHTML = `${svg}<span id="vmAuditionText">${escHtml(lbl)}</span>`;
   }
 
@@ -1718,7 +1720,7 @@ function appSyncChromeI18n(M) {
   demoTag.classList.toggle("hidden", !summary.isDemo);
   demoTag.textContent = isEn ? "Demo" : "演示";
   demoTag.title = isEn
-    ? "Previewing synthetic demo data. Ask your Agent to scan your local logs."
+    ? "Previewing synthetic data. Ask your coding agent to scan your local logs."
     : "当前为演示数据，不代表你的真实使用记录";
   document.getElementById("sideToggleBtn").setAttribute("aria-label", isEn ? "Open settings" : "打开设置");
   document.getElementById("sideCloseBtn").setAttribute("aria-label", isEn ? "Close settings" : "关闭设置");
@@ -1842,7 +1844,7 @@ function appSyncChromeI18n(M) {
   // 03 Privacy (decoupled & streamlined)
   document.getElementById("privacyModeLabel").textContent = isEn ? "Project names" : "项目名称";
   const pmMap = isEn
-    ? { personal: "Real", alias: "Alias", redact: "Mosaic" }
+    ? { personal: "Show names", alias: "Aliases", redact: "Redact" }
     : { personal: "原样", alias: "代号", redact: "马赛克" };
   document.querySelectorAll("#privacyModeControl .seg-btn").forEach((btn) => {
     const k = btn.dataset.privacy;
@@ -1881,7 +1883,7 @@ function appSyncChromeI18n(M) {
     liveHintEl.textContent = isEn ? "Edits above apply live" : "以上微调即时生效，无需保存";
   }
   document.getElementById("copyRewriteTitle").textContent = isEn
-    ? "Rewrite all copy? Copy prompt"
+    ? "Copy rewrite prompt"
     : "想重写全部文案？复制重写指令";
 
   // 05 Cloud PA (Beta) — hidden in formal release UI while keeping backend intact
@@ -2003,7 +2005,7 @@ function appRenderSbtiCodexModal(M, { freshOpen = false } = {}) {
         ${sbtiMascotSvg("404", { size: 72, tilt: -8 })}
         <div>
           <strong>${isEn ? "Personality still loading..." : "数据太少，人格还在加载中..."}</strong>
-          <p>${isEn ? "Come back after 15+ sessions across 3+ active days to unlock your 4-axis DNA and specimen sticker." : "累计满 15 场会话且 3 个活跃天后，再来解锁你的 4 维基因与专属搭子贴纸！"}</p>
+          <p>${isEn ? "Come back after 15+ sessions across 3+ active days to unlock your 4-axis type." : "累计满 15 场会话且 3 个活跃天后，再来解锁你的 4 维基因与专属搭子贴纸！"}</p>
         </div>
       </div>`
     : (() => {
@@ -2018,17 +2020,17 @@ function appRenderSbtiCodexModal(M, { freshOpen = false } = {}) {
           ? `Clock & Control: <em>${escHtml(g3?.leanLabel || "")}</em> + <em>${escHtml(g4?.leanLabel || "")}</em>.`
           : `作息与放手：<em>${escHtml(g3?.leanLabel || "")}</em> + <em>${escHtml(g4?.leanLabel || "")}</em>。`;
         const p3Cap = isEn
-          ? `4 letters combine into your DNA type: <b>${escHtml(sb.base)}</b> (${escHtml(sb.baseTitle)}).`
+          ? `4 letters combine into your core type: <b>${escHtml(sb.base)}</b> (${escHtml(sb.baseTitle)}).`
           : `4 个字母拼起来，常规底色就是 <b>${escHtml(sb.base)}</b>（${escHtml(sb.baseTitle)}）。`;
         const panel4Html = hasEggs
           ? (() => {
               const p4Cap =
                 sb.unlockedEggCount > 0
                   ? isEn
-                    ? `Check the ${totalEggs} hidden eggs: <b>${sb.unlockedEggCount}</b> hit; top priority stamps <b>${escHtml(sb.code)}</b>!`
+                    ? `Hidden types matched: <b>${sb.unlockedEggCount}</b> of ${totalEggs}. Your card gets the <b>${escHtml(sb.code)}</b> stamp.`
                     : `最后翻翻 ${totalEggs} 枚隐藏盲盒：命中 <b>${sb.unlockedEggCount}</b> 枚，优先级最高的直接替换：<b>${escHtml(sb.code)}</b>！`
                   : isEn
-                    ? `Check the ${totalEggs} hidden eggs: zero hit. Pure 4-axis DNA!`
+                    ? `No hidden types matched. Your 4-axis type stands.`
                     : `最后翻翻 ${totalEggs} 枚隐藏盲盒：一枚都没中，纯血 4 维基因型！`;
               const miniEggs = sb.eggs
                 .map((egg) =>
@@ -2084,9 +2086,9 @@ function appRenderSbtiCodexModal(M, { freshOpen = false } = {}) {
   // ── Section 2: 16 Core 4-Letter Types (4x4 Periodic Specimen Grid) ──
   const youTabLabel = sb.isHidden ? (isEn ? "YOUR BASE" : "你的底色") : (isEn ? "YOU" : "你在这");
   const coreRowMeta = [
-    { start: 0, tag: isEn ? "QF · Quick × Focus" : "QF · 惜字如金 × 死磕到底", glyphs: ["bolt", "target"] },
+    { start: 0, tag: isEn ? "QF · Quick × Focused" : "QF · 惜字如金 × 死磕到底", glyphs: ["bolt", "target"] },
     { start: 4, tag: isEn ? "QW · Quick × Wide" : "QW · 惜字如金 × 到处撒网", glyphs: ["bolt", "scatter"] },
-    { start: 8, tag: isEn ? "LF · Long × Focus" : "LF · 深度长聊 × 死磕到底", glyphs: ["loop8", "target"] },
+    { start: 8, tag: isEn ? "LF · Long × Focused" : "LF · 深度长聊 × 死磕到底", glyphs: ["loop8", "target"] },
     { start: 12, tag: isEn ? "LW · Long × Wide" : "LW · 深度长聊 × 到处撒网", glyphs: ["loop8", "scatter"] },
   ];
 
@@ -2114,8 +2116,8 @@ function appRenderSbtiCodexModal(M, { freshOpen = false } = {}) {
 
   const legendItems = [
     ["Q", isEn ? "Quick" : "惜字如金 (Quick)", "L", isEn ? "Long" : "深度长聊 (Long)"],
-    ["F", isEn ? "Focus" : "死磕到底 (Focus)", "W", isEn ? "Wide" : "到处撒网 (Wide)"],
-    ["D", isEn ? "Daytime" : "白天办公 (Daytime)", "N", isEn ? "Night" : "深夜修仙 (Night)"],
+    ["F", isEn ? "Focused" : "死磕到底 (Focus)", "W", isEn ? "Wide" : "到处撒网 (Wide)"],
+    ["D", isEn ? "Day" : "白天办公 (Daytime)", "N", isEn ? "Night" : "深夜修仙 (Night)"],
     ["C", isEn ? "Co-pilot" : "步步微操 (Co-pilot)", "A", isEn ? "Autopilot" : "甩手掌柜 (Autopilot)"],
   ]
     .map(([a, al, b, bl]) => `<span class="codex-leg-pair"><b>${a}</b> ${al} <i>/</i> <b>${b}</b> ${bl}</span>`)
@@ -2130,7 +2132,7 @@ function appRenderSbtiCodexModal(M, { freshOpen = false } = {}) {
             if (egg.unlocked) {
               const stampTxt = egg.isActive
                 ? isEn ? "★ ACTIVE" : "★ 生效中"
-                : isEn ? "ALSO HIT" : "也中了";
+                : isEn ? "ALSO MATCHED" : "也中了";
               return `<article class="codex-egg-card is-unlocked${egg.isActive ? " is-active" : ""}" data-egg-idx="${idx}" style="--st:${idx}">
                 <span class="codex-egg-stamp${egg.isActive ? " is-win" : ""}">${escHtml(stampTxt)}</span>
                 <div class="codex-egg-art">${sbtiMascotSvg(egg.code, { size: 78, tilt: -3 })}</div>
@@ -2154,7 +2156,7 @@ function appRenderSbtiCodexModal(M, { freshOpen = false } = {}) {
         return `<section id="sbtiSecEggs" class="codex-sec">
           <div class="codex-sec-head">
             <h3>${isEn ? `HIDDEN BLIND BOXES · ${sb.unlockedEggCount}/${totalEggs} COLLECTED` : `隐藏款盲盒 · 已收集 ${sb.unlockedEggCount}/${totalEggs}`}</h3>
-            <span class="codex-sec-sub">${isEn ? "Trigger a special habit and a meaningful hidden code overrides your headline." : "满足特定习性就会触发有梗隐藏词，直接替换主标题。"}</span>
+            <span class="codex-sec-sub">${isEn ? "Certain habits unlock a hidden type. Match one and it takes top billing on your card." : "满足特定习性就会触发有梗隐藏词，直接替换主标题。"}</span>
           </div>
           <div class="codex-sticker-sheet">
             <div class="codex-egg-grid" style="--egg-cols:${totalEggs}">${blindBoxesHtml}</div>
@@ -3086,7 +3088,7 @@ function appInitControls() {
         ? (isEn ? `Live preview · ${musicLabel}` : `实时预览 · ${musicLabel}`)
         : (isEn ? "Live preview · Silent" : "实时预览 · 已静音");
       vm.tip.textContent = isEn
-        ? "Switch tracks or aspect anytime for instant preview — export MP4 when happy."
+        ? "Switch tracks or aspect ratio for live preview — export MP4 when ready."
         : "切歌或切比例都会立即实时预览，满意后再导出本地 MP4。";
       vm.dlText.textContent = isEn ? "Export MP4 video" : "导出 MP4 视频";
       vm.dlDesc.textContent = isVideoExportSupported()
@@ -3628,16 +3630,7 @@ function appInitControls() {
       });
     }
     const chapters = chapList.map((c) => `${mmss(c.t)} ${c.label}`).join("\n");
-    const repoTarget = M.repoUrl || APP_REPO_URL;
-    const ctaLine = M.hideSource
-      ? ""
-      : repoTarget
-        ? (isEn ? `\n\nRun locally: ${repoTarget}` : `\n\n本机一键生成：${repoTarget}`)
-        : "";
-    const sbTag = M.sbti && M.sbti.code ? ` · SBTI ${M.sbti.code}` : "";
-    const txt = isEn
-      ? `${M.year} Silicon Buddy\n\n${chapters}\n\n${M.arena.count} local agents · ${M.receipt.heroNum} tokens${sbTag}${ctaLine}\n\n#SiliconBuddy`
-      : `${M.year} 硅基搭子总结\n\n${chapters}\n\n${M.arena.count} 款本机 Agent · ${M.receipt.heroNum} 词元${sbTag}${ctaLine}\n\n#硅基搭子总结 #SiliconBuddy`;
+    const txt = buildVideoDescriptionText(M, chapters, APP_REPO_URL);
     const ok = await appCopyText(txt);
     vm.copyDesc.textContent = ok
       ? isEn ? "Copied ✓" : "已复制 ✓"

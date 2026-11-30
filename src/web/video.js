@@ -1056,7 +1056,7 @@ export function vidCardSubtitle(cardId, M) {
       case "receipt": return M.receipt.caption || `${M.receipt.heroNum} tokens used · ${M.receipt.badge}`;
       case "stack": return M.stack.caption || `${M.arena.count} local agents · #1 ${M.models.lead?.model || M.arena.lead}`;
       case "arena": return M.arena.caption || `${M.arena.count} local agents used · #1 ${M.arena.lead}`;
-      case "models": return M.models.caption || (M.models.lead ? `#1 Model: ${M.models.lead.model}` : "Model Pantheon");
+      case "models": return M.models.caption || (M.models.lead ? `#1 Model: ${M.models.lead.model}` : "Top Models");
       case "videoDuo": {
         const topA = M.arena.rows[0];
         const topM = M.models.lead;

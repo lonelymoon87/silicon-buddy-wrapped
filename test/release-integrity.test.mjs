@@ -118,7 +118,7 @@ test("Core exposes ALL 5 art themes, 8 CC-BY tracks, 16+4 SBTI (Demo -> FOMO), a
   // 4b. Demo bundle toolsPerTurn arithmetic self-consistency (18420 / 4820 = 3.8)
   assert.equal(demo.summary.eval.metrics.toolsPerTurn, 3.8, "Demo eval.metrics.toolsPerTurn must match 18420 / 4820 = 3.8");
   const demoAutonomy = demo.summary.eval.items.find((it) => it.id === "autonomy");
-  assert.ok(demoAutonomy?.valueZh.includes("3.8x") && demoAutonomy?.valueEn.includes("3.8x"));
+  assert.ok(demoAutonomy?.valueZh.includes("3.8x") && demoAutonomy?.valueEn.includes("3.8 calls/turn"));
 });
 
 test("Portable HTML & local server sanitize checkup previews, compile valid JS, serve assets, and enforce read-only HTTP methods", async () => {

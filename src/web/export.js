@@ -536,7 +536,7 @@ export const SKIN_SPECS = {
         skills: { no: "ARCHIVE 07", kicker: "Skill Archive" },
         eval: { no: "AUDIT", kicker: "Agent Checkup" },
         milestones: { no: "CHRONO 08", kicker: "Notable Days" },
-        letter: { no: "FOLIO 09", kicker: "Closing Folio" },
+        letter: { no: "FOLIO 09", kicker: "Closing Letter" },
         ALL: { no: "MONOGRAPH", kicker: "Annual Zine" },
       },
     },
@@ -650,6 +650,11 @@ export function fmtCompact(n) {
 
 export function fmtInt(n) {
   return Math.round(Number(n || 0)).toLocaleString("en-US");
+}
+
+export function fmtPlural(n, singular, plural = `${singular}s`) {
+  const num = Math.round(Number(n || 0));
+  return `${fmtInt(num)} ${num === 1 ? singular : plural}`;
 }
 
 export function getCostGrade(usd, lang = "zh") {
@@ -875,11 +880,11 @@ export function sealFontSize(lines, size) {
 export const SEAL_LABEL = Array.from("年度关键词");
 export const SEAL_START = -56;
 export const SEAL_STEP = 28;
-const SEAL_LABEL_EN = Array.from("YEAR KEYWORD");
+const SEAL_LABEL_EN = Array.from("YOUR WORD");
 
 export function getSealArcSpec(lang = "zh") {
   if (lang === "en") {
-    return { chars: SEAL_LABEL_EN, start: -66, step: 12, y: -30.5, size: 8.2 };
+    return { chars: SEAL_LABEL_EN, start: -56, step: 14, y: -30.5, size: 8.8 };
   }
   return { chars: SEAL_LABEL, start: SEAL_START, step: SEAL_STEP, y: -29, size: 12 };
 }
@@ -1163,7 +1168,7 @@ function deriveNotableDays(summary = {}, lang = "zh") {
   if (rh.busiestDay?.date) {
     out.push(
       isEn
-        ? { id: "busiest", tag: "Peak Day", date: rh.busiestDay.date, metric: `${fmtInt(rh.busiestDay.userTurns)} turns`, detail: `${rh.busiestDay.sessions || 1} chats opened that day` }
+        ? { id: "busiest", tag: "Peak Day", date: rh.busiestDay.date, metric: fmtPlural(rh.busiestDay.userTurns, "turn"), detail: `${fmtPlural(rh.busiestDay.sessions || 1, "session")} that day` }
         : { id: "busiest", tag: "火力最猛", date: rh.busiestDay.date, metric: `${fmtInt(rh.busiestDay.userTurns)} 轮`, detail: `这一天开了 ${rh.busiestDay.sessions || 1} 个对话` }
     );
   }
@@ -1174,7 +1179,7 @@ function deriveNotableDays(summary = {}, lang = "zh") {
         : `${yearFromSummary(summary)} STREAK`;
     out.push(
       isEn
-        ? { id: "streak", tag: "Longest Streak", date: span, metric: `${fmtInt(rh.longestStreakDays)}d streak`, detail: `A chat every day for ${fmtInt(rh.longestStreakDays)} days` }
+        ? { id: "streak", tag: "Longest Streak", date: span, metric: `${fmtInt(rh.longestStreakDays)}d streak`, detail: `A session every day for ${fmtInt(rh.longestStreakDays)} days` }
         : { id: "streak", tag: "最长连续作战", date: span, metric: `连续 ${fmtInt(rh.longestStreakDays)} 天`, detail: `${fmtInt(rh.longestStreakDays)} 天里每天都有对话` }
     );
   }
@@ -1189,14 +1194,14 @@ function deriveNotableDays(summary = {}, lang = "zh") {
   } else if (cov.firstDate) {
     out.push(
       isEn
-        ? { id: "first", tag: "First Session", date: cov.firstDate, metric: "Day 1", detail: `First chat of the period, ${fmtInt(cov.activeDays)} active days in total` }
+        ? { id: "first", tag: "First Session", date: cov.firstDate, metric: "Day 1", detail: `First session of the period, ${fmtPlural(cov.activeDays, "active day")} in total` }
         : { id: "first", tag: "首次开工", date: cov.firstDate, metric: "Day 1", detail: `周期内第一场对话，之后共活跃 ${fmtInt(cov.activeDays)} 天` }
     );
   }
   if ((hol.weekendDays || 0) > 0) {
     out.push(
       isEn
-        ? { id: "weekend", tag: "Weekend Days", date: `${hol.weekendRatioPct || 0}% of days`, metric: `${fmtInt(hol.weekendDays)} days`, detail: `You opened chats on ${fmtInt(hol.weekendDays)} weekend days` }
+        ? { id: "weekend", tag: "Weekend Days", date: `${hol.weekendRatioPct || 0}% of active days`, metric: fmtPlural(hol.weekendDays, "day"), detail: `Active on ${fmtPlural(hol.weekendDays, "weekend day")}` }
         : { id: "weekend", tag: "周末时光", date: `占活跃日 ${hol.weekendRatioPct || 0}%`, metric: `${fmtInt(hol.weekendDays)} 天`, detail: `${fmtInt(hol.weekendDays)} 个周末日也开过对话` }
     );
   }
@@ -1228,12 +1233,12 @@ export const CARD_META_EN = {
   cover: { no: "01", kicker: "SNAPSHOT · AT A GLANCE" },
   sbti: { no: "02", kicker: "SBTI · AS SEEN BY YOUR AI" },
   receipt: { no: "03", kicker: "RECEIPT · COMPUTE BILL" },
-  arena: { no: "04", kicker: "AGENTS · TOP HARNESSES" },
-  models: { no: "05", kicker: "MODELS · MODEL PANTHEON" },
+  arena: { no: "04", kicker: "AGENTS · USAGE RANKING" },
+  models: { no: "05", kicker: "MODELS · MOST USED" },
   videoDuo: { no: "04", kicker: "SPOTLIGHT · AGENT & MODEL" },
-  projects: { no: "06", kicker: "PROJECTS · PROJECT ROLL CALL" },
+  projects: { no: "06", kicker: "PROJECTS · ROLL CALL" },
   toolkit: { no: "07", kicker: "TOOLKIT · TOOLS & SKILLS" },
-  skills: { no: "07", kicker: "SKILLS · TOP SKILLS" },
+  skills: { no: "07", kicker: "SKILLS · MOST USED" },
   eval: { no: "09", kicker: "EVAL · AGENT CHECKUP" },
   milestones: { no: "08", kicker: "MILESTONES · NOTABLE DAYS" },
   letter: { no: "09", kicker: "MEMO · CLOSING DISPATCH" },
@@ -1692,7 +1697,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
   /* --- letter --- */
   const leadName = lead ? lead.name : (isEn ? "Your Agent" : "你的搭子");
   const letterText = n.letter || (isEn
-    ? `I handled ${fmtInt(lead?.sessions || tot.sessions)} sessions across ${fmtInt(lead?.activeDays || cov.activeDays)} days ${pWordEn}. ${latest && latest.harnessName === leadName ? `Our latest stop was ${latest.time} on ${fmtMonthDay(latest.date, "en")}. ` : ""}Ready when you are.`
+    ? `I handled ${fmtPlural(lead?.sessions || tot.sessions, "session")} across ${fmtPlural(lead?.activeDays || cov.activeDays, "day")} ${pWordEn}. ${latest && latest.harnessName === leadName ? `Our latest night was ${fmtMonthDay(latest.date, "en")} at ${latest.time}. ` : ""}Ready when you are.`
     : `${pWordZh}我在你这儿接了 ${fmtInt(lead?.sessions || tot.sessions)} 个会话，前后 ${fmtInt(lead?.activeDays || cov.activeDays)} 天。${latest && latest.harnessName === leadName ? `最晚一次停在 ${fmtMonthDay(latest.date, "zh")} 凌晨 ${latest.time}。` : ""}有事随时开窗。`);
 
   const hideSource = Boolean(options.hideSource);
@@ -1700,7 +1705,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
   const repoUrl = "https://github.com/lonelymoon87/silicon-buddy-wrapped";
   const footRight = hideSource
     ? ""
-    : (isEn ? "Generated by silicon-buddy-wrapped skill" : "由 silicon-buddy-wrapped skill 生成");
+    : (isEn ? "Made with silicon-buddy-wrapped" : "由 silicon-buddy-wrapped skill 生成");
 
   const projectsVM = {
     title: isEn ? "Project Roll Call" : (isGuofengZh ? "工部营建录" : "核心项目榜"),
@@ -1708,7 +1713,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     trio: isEn
       ? [
           { n: fmtInt(pj.totalProjects), u: "", l: "Repos Touched" },
-          { n: fmtInt(topProj?.userTurns || 0), u: "t", l: "#1 Project Depth" },
+          { n: fmtInt(topProj?.userTurns || 0), u: "", l: "Turns in #1 Repo" },
           { n: fmtInt(pj.oneShotSessions), u: "", l: "1-Turn Chats" },
         ]
       : [
@@ -1719,10 +1724,10 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     steps: fmtInt(fm.maxConsecutiveTools),
     total: fmtInt(fm.totalToolCalls),
     bannerLead: isEn
-      ? `Longest single-session run: ${fmtInt(fm.maxConsecutiveTools)} tool calls`
+      ? `Longest single-session run: ${fmtPlural(fm.maxConsecutiveTools, "tool call")}`
       : `单次会话最长调用工具 ${fmtInt(fm.maxConsecutiveTools)} 步`,
     projsLabel: isEn ? "DEEPEST PROJECTS" : "投入最深项目",
-    projsEmpty: isEn ? "No project clusters recorded" : "暂无项目聚类数据",
+    projsEmpty: isEn ? "No project breakdown available" : "暂无项目聚类数据",
     projects: projects.map((p, i) => ({
       rank: pad(i + 1, 2),
       alias: p.alias,
@@ -1732,7 +1737,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
       redactSeed: p.hash || p.alias,
       harness: p.primaryHarness || "",
       harnessId: resolveAgentIconId(p.primaryHarness || ""),
-      meta: isEn ? `${fmtInt(p.userTurns)} turns · ${fmtInt(p.activeDays)}d` : `${fmtInt(p.userTurns)} 轮 · ${fmtInt(p.activeDays)} 天`,
+      meta: isEn ? `${fmtPlural(p.userTurns, "turn")} · ${fmtInt(p.activeDays)}d` : `${fmtInt(p.userTurns)} 轮 · ${fmtInt(p.activeDays)} 天`,
       w: p.userTurns / maxProj,
     })),
     totalProjects: fmtInt(pj.totalProjects),
@@ -1743,18 +1748,18 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
   const toolkitNote =
     toolkitMode === "both"
       ? (isEn
-          ? "* Native harness built-ins (file I/O, shell, grep) excluded; MCP, 3rd-party tools & custom skills only"
+          ? "* Counts MCP tools, third-party tools, and custom skills. Built-in file, shell, and grep tools are excluded."
           : "* 不统计各 Harness 原生自带工具（读写文件、终端、检索等），仅展示 MCP / 第三方工具与自定义 Skill")
       : toolkitMode === "skills-only"
         ? (isEn
-            ? "* Native harness built-ins excluded; no 3rd-party MCP calls detected, showing custom skill ranking"
+            ? "* Built-in file, shell, and grep tools are excluded. No MCP or third-party tool calls detected; showing custom skills."
             : "* 不统计各 Harness 原生自带工具；未检测到第三方 MCP 工具调用，已展开常用 Skill 榜")
         : toolkitMode === "tools-only"
           ? (isEn
-              ? "* Native harness built-ins excluded; no custom skill calls detected, showing 3rd-party tools"
+              ? "* Built-in file, shell, and grep tools are excluded. No custom skill calls detected; showing MCP and third-party tools."
               : "* 不统计各 Harness 原生自带工具；未检测到自定义 Skill 调用，已展开第三方工具榜")
           : (isEn
-              ? "* Native harness built-ins excluded; no 3rd-party MCP tools or custom skills invoked"
+              ? "* Built-in file, shell, and grep tools are excluded. No MCP, third-party tool, or custom skill calls detected."
               : "* 不统计各 Harness 原生自带工具；当前窗口未检测到第三方 MCP 工具或自定义 Skill 调用");
 
   const activeSkillsToolsCount = (sk.usedCount || 0) > 0 ? sk.usedCount : extToolsRaw.length;
@@ -1806,7 +1811,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     sub: isEn ? "Days worth remembering" : "值得纪念的日子",
     isLate: !!latest,
     label: isEn
-      ? (latest ? "LATEST SESSION" : "PEAK FLOW HOUR")
+      ? (latest ? "LATEST SESSION" : "BUSIEST HOUR")
       : (latest ? "最晚一战" : "活跃高峰"),
     time: latest ? latest.time : fmtHour(rh.peakHour ?? 0),
     dateRedacted: false,
@@ -1818,7 +1823,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
       ? `${latestDateDisplay} · ${latest.harnessName}${latestProjDisplay ? ` · ${latestProjDisplay}` : ""}`
       : latestDateAgent,
     stats: isEn
-      ? `${fmtInt(rh.lateNightDays)} late nights`
+      ? fmtPlural(rh.lateNightDays, "late night")
       : `深夜活跃 ${fmtInt(rh.lateNightDays)} 天`,
     yUnitLabel: isEn ? "Turns / hr" : "活跃轮次",
     yPeakLabel: maxHourCount > 0 ? (isEn ? `max ${fmtInt(maxHourCount)}` : `峰值 ${fmtInt(maxHourCount)} 轮`) : "",
@@ -1845,12 +1850,12 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
 
   /* --- composite card 1: Bento matrix (Acid Poster flagship) --- */
   const bentoVM = {
-    title: isEn ? "Compute & Output Matrix" : "算力与产出矩阵",
+    title: isEn ? "Agent Activity at a Glance" : "算力与产出矩阵",
     sub: isEn ? `${period.labelEn} · All key stats in one poster` : `${period.labelZh} · 一张图看懂全部硬指标`,
     heroLabel: isEn ? (hasTok ? "TOKENS USED" : "PROMPTS SENT") : (hasTok ? "消耗词元" : "累计指令"),
     heroNum: hasTok ? fmtCompact(tk.billableNewTokens) : fmtInt(tot.userTurns),
     heroBadge: isEn
-      ? (hasTok ? `~${lotrCount}× LOTR` : `${fmtInt(tot.sessions)} sessions`)
+      ? (hasTok ? `~${lotrCount}× LOTR` : fmtPlural(tot.sessions, "session"))
       : (hasTok ? `≈ ${Math.round(tk.threeBodyBooks ?? 0)} 本《三体》` : `${fmtInt(tot.sessions)} 场对话`),
     costLabel: isEn ? (options.hideCost ? "TIER" : "API EQUIV") : (options.hideCost ? "算力等级" : "等价原价"),
     costValue,
@@ -1858,6 +1863,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     topAgent: lead ? { id: lead.id, name: lead.shortName || lead.name, pct: `${lead.sharePct}%` } : null,
     topModel: modelRows[0] ? { provider: modelRows[0].provider, name: modelRows[0].model, pct: `${modelRows[0].sharePct}%` } : null,
     maxSteps: fmtInt(fm.maxConsecutiveTools),
+    maxStepsRaw: Number(fm.maxConsecutiveTools || 0),
     toolCalls: fmtCompact(fm.totalToolCalls || tot.toolCalls),
     latestTime: latest ? latest.time : fmtHour(rh.peakHour ?? 0),
     lateDays: fmtInt(rh.lateNightDays),
@@ -1865,7 +1871,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     streakSpan,
     streakMeta: streakSpan
       ? streakSpan
-      : (isEn ? `${fmtInt(cov.activeDays)} active days total` : `累计活跃 ${fmtInt(cov.activeDays)} 天`),
+      : (isEn ? `${fmtPlural(cov.activeDays, "active day")} total` : `累计活跃 ${fmtInt(cov.activeDays)} 天`),
     ticker: isEn
       ? `${harnesses.length} AGENTS · ${fmtInt(pj.totalProjects)} REPOS · ${fmtInt(activeSkillsToolsCount)} SKILLS & TOOLS`
       : `${harnesses.length} 款搭子 · ${fmtInt(pj.totalProjects)} 个项目 · ${fmtInt(activeSkillsToolsCount)} 个技能与工具`,
@@ -1885,7 +1891,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
       name: h.shortName || h.name,
       color: h.color || BRAND_COLORS[h.id] || "#888",
       pct: `${h.sharePct || 0}%`,
-      turns: isEn ? `${fmtInt(h.userTurns)}t` : `${fmtInt(h.userTurns)} 轮`,
+      turns: isEn ? fmtPlural(h.userTurns, "turn") : `${fmtInt(h.userTurns)} 轮`,
       w: (h.sharePct || 0) / Math.max(1, harnesses[0]?.sharePct || 100),
     })),
     models: modelRows.slice(0, 3),
@@ -1919,11 +1925,11 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     sub: isEn ? "Local reliability diagnostics · no arbitrary score" : "基于本机真实日志的工程化验单 · 不打主观分",
     sampleText: evRaw?.sample
       ? (isEn
-          ? `N=${fmtInt(evRaw.sample.sessions)} sessions · ${fmtInt(evRaw.sample.userTurns)} turns · ${evRaw.sample.activeHarnesses}/${evRaw.sample.totalAdapters} harnesses`
+          ? `N=${fmtPlural(evRaw.sample.sessions, "session")} · ${fmtPlural(evRaw.sample.userTurns, "turn")} · ${evRaw.sample.activeHarnesses}/${evRaw.sample.totalAdapters} agents`
           : `样本 ${fmtInt(evRaw.sample.sessions)} 会话 · ${fmtInt(evRaw.sample.userTurns)} 轮 · ${evRaw.sample.activeHarnesses}/${evRaw.sample.totalAdapters} 款工具`)
-      : (isEn ? `N=${fmtInt(tot.sessions)} sessions` : `样本 ${fmtInt(tot.sessions)} 会话`),
+      : (isEn ? `N=${fmtPlural(tot.sessions, "session")}` : `样本 ${fmtInt(tot.sessions)} 会话`),
     items: evItems,
-    matrixLabel: isEn ? "HARNESS WORKLOAD MATRIX" : "多端工况角色矩阵",
+    matrixLabel: isEn ? "WORKLOAD BY AGENT" : "多端工况角色矩阵",
     matrix: (evRaw?.harnessMatrix || []).map((h) => ({
       id: h.id,
       name: h.shortName || h.name,
@@ -1988,7 +1994,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
       subtitle: n.personaSubtitle || "",
       keyword,
       citeLead: isEn ? "OBSERVATION" : (!period?.mode || period.mode === "year" ? "年度观察" : "阶段观察"),
-      citeSub: isEn ? "SUMMARY" : "FIELD NOTES",
+      citeSub: "FIELD NOTES",
       roast: n.roastSummary || "",
       stats: isEn
         ? [
@@ -2028,7 +2034,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
         : (hasTok ? `${pWordZh}消耗词元 · TOKENS` : `${pWordZh}发出指令`),
       heroNum: hasTok ? fmtCompact(tk.billableNewTokens) : fmtInt(tot.userTurns),
       badge: isEn
-        ? (hasTok ? `~${lotrCount}× Lord of the Rings trilogy` : `${fmtInt(tot.sessions)} sessions`)
+        ? (hasTok ? `~${lotrCount}× the Lord of the Rings trilogy` : fmtPlural(tot.sessions, "session"))
         : (hasTok ? `抵得上 ${Math.round(tk.threeBodyBooks ?? 0)} 本《三体》` : `${fmtInt(tot.sessions)} 场会话`),
       rows: receiptRows,
       costLabel: isEn
@@ -2043,11 +2049,11 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     })(),
     arena: {
       title: isEn ? "Agent Stack" : (isGuofengZh ? "群英谱" : "主力搭子榜"),
-      sub: isEn ? "Ranked by real sessions and turns" : "按真实会话与对话轮次排位",
+      sub: isEn ? "Ranked by sessions and turns" : "按真实会话与对话轮次排位",
       heroLabel: isEn ? "Local Agents Used" : "款硅基搭子在岗",
       leadPrefix: isEn ? "#1 Agent" : "头号主力",
       colsHead: isEn ? ["RANK", "AGENT", "DAYS", "TURNS", "SHARE"] : ["RANK", "搭子", "活跃天", "对话轮", "占比"],
-      emptyText: isEn ? "No multi-agent sessions recorded" : "暂无多工具记录",
+      emptyText: isEn ? "No agent activity to rank" : "暂无多工具记录",
       count: harnesses.length,
       lead: lead ? `${lead.name} ${lead.sharePct}%` : "—",
       segs: harnesses.map((h) => ({
@@ -2068,14 +2074,14 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
       })),
       more: Math.max(0, harnesses.length - 7),
       moreText: Math.max(0, harnesses.length - 7) > 0
-        ? (isEn ? `+ ${harnesses.length - 7} more agents used lightly` : `+ 另有 ${harnesses.length - 7} 款搭子轻度使用`)
+        ? (isEn ? `+ ${harnesses.length - 7} more` : `+ 另有 ${harnesses.length - 7} 款搭子轻度使用`)
         : "",
       caption: "",
     },
     models: {
-      title: isEn ? "Model Pantheon" : (isGuofengZh ? "天工神机榜" : "模型封神榜"),
+      title: isEn ? (themeKey === "acid" ? "Model Pantheon" : "Your Top Models") : (isGuofengZh ? "天工神机榜" : "模型封神榜"),
       sub: isEn ? "The models you used most" : "用得最多的模型",
-      leadKicker: isEn ? "NO.1 MODEL" : "NO.1 主力模型",
+      leadKicker: isEn ? "#1 MODEL" : "NO.1 主力模型",
       sectionLabel: isEn ? "TOP MODELS" : "上榜模型",
       emptyText: isEn ? "No model breakdown recorded" : "暂无模型用量明细",
       count: rawModels.length,
@@ -4910,7 +4916,7 @@ function paintSbti(ctx, pal, M, { f, extra, top, w, anim = null }) {
           { letter: "—", label: M.isEn ? "Control" : "放手", glyph: "auto" },
         ];
     expAnimWrap(ctx, anim, 1.16, { dy: 8, dur: 0.3 }, () => {
-      text(ctx, M.isEn ? "4-AXIS DNA" : "四维人格解码", x, yStrip + 21, {
+      text(ctx, M.isEn ? "CORE TYPE" : "四维人格解码", x, yStrip + 21, {
         size: 11.8,
         weight: 800,
         family: spec.fonts.body,
@@ -5160,7 +5166,7 @@ function paintBento(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
   const w2L = Math.round((w - gap) * 0.58);
   const w2R = w - gap - w2L;
   drawBox(x, y, w2L, r2h, pal.accent2);
-  text(ctx, M.isEn ? "PRIMARY DRIVER & MODEL" : "头号搭子 & 本命模型", x + 14, y + 22, { size: 10.5, weight: 800, family: MONO, color: pal.inkMuted, spacing: 0.8 });
+  text(ctx, M.isEn ? "TOP AGENT & MODEL" : "头号搭子 & 本命模型", x + 14, y + 22, { size: 10.5, weight: 800, family: MONO, color: pal.inkMuted, spacing: 0.8 });
   if (b.topAgent) {
     drawIcon(ctx, resolveAgentIconId(b.topAgent.id), x + 14, y + 34, 18, pal);
     text(ctx, b.topAgent.name, x + 38, y + 48, { size: 15, weight: 800, family: spec.fonts.display, color: pal.ink, maxW: w2L - 92 });
@@ -5174,7 +5180,7 @@ function paintBento(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
   }
 
   drawBox(x + w2L + gap, y, w2R, r2h, pal.accent);
-  text(ctx, M.isEn ? "MAX AUTO CHAIN" : "最长无人连跑", x + w2L + gap + 14, y + 22, { size: 10.5, weight: 800, family: MONO, color: pal.inkMuted });
+  text(ctx, M.isEn ? "LONGEST TOOL RUN" : "最长无人连跑", x + w2L + gap + 14, y + 22, { size: 10.5, weight: 800, family: MONO, color: pal.inkMuted });
   text(ctx, b.maxSteps, x + w2L + gap + 14, y + 70, {
     size: 42 * Math.max(0.86, f),
     weight: 900,
@@ -5186,12 +5192,12 @@ function paintBento(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
   text(ctx, M.isEn ? `${b.toolCalls} tool calls` : `共 ${b.toolCalls} 次调用`, x + w2L + gap + 14, y + r2h - 14, { size: 11.5, weight: 700, family: MONO, color: pal.inkSec, maxW: w2R - 28 });
   y += r2h + 10;
 
-  // Row 3: 44% Latest Watch / 56% Longest Streak
+  // Row 3: 44% Latest Session / 56% Longest Streak
   const r3h = 98 * Math.max(0.88, f);
   const w3L = Math.round((w - gap) * 0.44);
   const w3R = w - gap - w3L;
   drawBox(x, y, w3L, r3h);
-  text(ctx, M.isEn ? "LATEST WATCH" : "最晚一战", x + 14, y + 22, { size: 10.5, weight: 800, family: MONO, color: pal.inkMuted });
+  text(ctx, M.isEn ? (M.milestones?.isLate ? "LATEST SESSION" : "BUSIEST HOUR") : "最晚一战", x + 14, y + 22, { size: 10.5, weight: 800, family: MONO, color: pal.inkMuted });
   text(ctx, b.latestTime, x + 14, y + 66, { size: 38 * Math.max(0.86, f), weight: 900, family: spec.fonts.num, italic: spec.numItalic, color: pal.ink });
   text(ctx, M.isEn ? `${b.lateDays} late nights` : `${b.lateDays} 天深夜活跃`, x + 14, y + r3h - 13, { size: 11.5, weight: 600, family: MONO, color: pal.inkSec });
 
@@ -5831,7 +5837,7 @@ function paintPoster(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
         { n: r.heroNum, l: r.hasTok ? "Tokens Used" : "Prompts Fired", c: pal.ink },
         { n: r.costValue, l: r.costLabel, c: pal.accent2 },
         { n: `${p.stats[0].n}d`, l: `Active · ${p.stats[2].n}h focus`, c: pal.ink },
-        { n: ms.time, l: ms.isLate ? "Latest Session" : "Peak Flow Hour", c: pal.accent },
+        { n: ms.time, l: ms.isLate ? "Latest Session" : "Busiest Hour", c: pal.accent },
       ]
     : [
         { n: r.heroNum, l: r.hasTok ? (isYearPeriod ? "今年消耗词元" : "本期消耗词元") : (isYearPeriod ? "今年发出指令" : "本期发出指令"), c: pal.ink },
@@ -5899,7 +5905,7 @@ function paintPoster(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
       text(ctx, val, px + 32, py + 33, { size: 12.5, weight: 700, family: MONO, color: pal.ink, maxW: halfW - 40 });
     };
     if (M.models?.lead) {
-      drawMiniPill(x, y, M.models.lead.provider, M.isEn ? "Flagship Model #1" : "本命模型 No.1", `${M.models.lead.model} · ${M.models.lead.sharePct}%`);
+      drawMiniPill(x, y, M.models.lead.provider, M.isEn ? "Most-Used Model" : "本命模型 No.1", `${M.models.lead.model} · ${M.models.lead.sharePct}%`);
     }
     if (M.skills?.lead) {
       drawMiniPill(
@@ -6372,7 +6378,7 @@ function paintWideBento(ctx, pal, M) {
       align: "right",
     });
   } else {
-    text(ctx, M.isEn ? `${M.models.count} model(s)` : `共 ${M.models.count} 个模型`, rx + 14, ry + 82, {
+    text(ctx, M.isEn ? fmtPlural(M.models.count, "model") : `共 ${M.models.count} 个模型`, rx + 14, ry + 82, {
       size: 11.5,
       family: MONO,
       color: pal.inkMuted,
@@ -6380,7 +6386,7 @@ function paintWideBento(ctx, pal, M) {
   }
 
   drawTile(rx + w2L + gap, ry, w2R, t2H, pal.accent2);
-  text(ctx, M.isEn ? "MAX AUTO CHAIN" : "最长无人连跑", rx + w2L + gap + 14, ry + 21, {
+  text(ctx, M.isEn ? "LONGEST TOOL RUN" : "最长无人连跑", rx + w2L + gap + 14, ry + 21, {
     size: 10,
     weight: 800,
     family: MONO,
@@ -6753,7 +6759,7 @@ function paintLongReceipt(ctx, pal, M, { dry = false } = {}) {
 
   // 5. Models Itemized
   if (M.models.rows.length) {
-    drawSecHead(M.isEn ? `MODEL PANTHEON (${M.models.count})` : `${M.models.title} (${M.models.count})`);
+    drawSecHead(M.isEn ? `TOP MODELS (${M.models.count})` : `${M.models.title} (${M.models.count})`);
     M.models.rows.slice(0, 5).forEach((m, i) => {
       if (!dry) {
         drawIcon(ctx, m.provider, x, y + 2, 13, pal);
@@ -6833,7 +6839,7 @@ function paintLongReceipt(ctx, pal, M, { dry = false } = {}) {
   // 8. Night Shift & Quirks (Viral Receipt Extras!)
   drawSecHead(M.isEn ? "RHYTHM & QUIRKS" : (M.theme === "guofeng" ? "寅夜记事 · 岁时小计" : "作息与口癖小计"));
   drawKvRow(
-    M.isEn ? (ms.isLate ? "LATEST SESSION" : "PEAK HOUR") : (ms.isLate ? "最晚一战" : "灵感高峰"),
+    M.isEn ? (ms.isLate ? "LATEST SESSION" : "BUSIEST HOUR") : (ms.isLate ? "最晚一战" : "灵感高峰"),
     ms.time,
     { bold: true, accentVal: true }
   );
@@ -6886,7 +6892,7 @@ function paintLongReceipt(ctx, pal, M, { dry = false } = {}) {
   if (!M.hideSource) {
     if (!dry) {
       const receiptSource = M.isEn
-        ? "Generated by silicon-buddy-wrapped skill"
+        ? "Made with silicon-buddy-wrapped"
         : "由 silicon-buddy-wrapped skill 生成";
       text(ctx, receiptSource, x + w / 2, y + 11, {
         size: 9.8,
@@ -6986,17 +6992,22 @@ export function buildShareSummaryText(M) {
     const costSeg = r.costValue && r.costValue.startsWith("$")
       ? ` (${r.costValue} at API rates)`
       : "";
+    const maxStepsNum = Number(M.bento?.maxStepsRaw ?? (String(M.bento?.maxSteps || "0").replace(/,/g, ""))) || 0;
+    const activeDaysNum = Number(String(M.totalsRaw?.activeDays || "0").replace(/,/g, "")) || 0;
+    const chainSeg = maxStepsNum > 0
+      ? ` · longest run: ${fmtPlural(maxStepsNum, "tool call")}`
+      : "";
     const line1 = `${ownerPrefix}${M.year} Silicon Buddy · ${p.title}`;
-    const line2 = `${r.heroNum} ${r.hasTok ? "tokens used" : "prompts"}${costSeg} · ${M.arena?.count || 0} local agents · ${M.totalsRaw?.activeDays || 0} active days · ${M.bento?.maxSteps || 0}-step max chain`;
+    const line2 = `${r.heroNum} ${r.hasTok ? "tokens used" : "prompts"}${costSeg} · ${fmtPlural(M.arena?.count || 0, "local agent")} · ${fmtPlural(activeDaysNum, "active day")}${chainSeg}`;
     const parts3 = [];
     if (topA) parts3.push(`#1 Agent: ${topA.name} (${topA.pct})`);
     if (topM) parts3.push(`#1 Model: ${topM.model} (${topM.sharePct}%)`);
-    if (M.milestones?.time) parts3.push(`${M.milestones.isLate ? "Latest" : "Peak"}: ${M.milestones.time}`);
+    if (M.milestones?.time) parts3.push(`${M.milestones.isLate ? "Latest" : "Busiest"}: ${M.milestones.time}`);
     const lines = [line1, line2];
     if (M.sbti?.shareTag) lines.push(M.sbti.shareTag);
     if (parts3.length) lines.push(parts3.join(" · "));
     if (!M.hideSource && shareRepoUrl) {
-      lines.push("", `Send this repo to your Agent to generate yours: ${shareRepoUrl}`);
+      lines.push("", `Generate yours — point your coding agent at this repo: ${shareRepoUrl}`);
     }
     lines.push(M.sbti?.hashtag ? `#SiliconBuddy ${M.sbti.hashtag}` : "#SiliconBuddy");
     return lines.join("\n");
@@ -7019,6 +7030,28 @@ export function buildShareSummaryText(M) {
   }
   lines.push(M.sbti?.hashtag ? `#硅基搭子总结 #SiliconBuddy ${M.sbti.hashtag}` : "#硅基搭子总结 #SiliconBuddy");
   return lines.join("\n");
+}
+
+/**
+ * Video description text with chapter timestamps (shared by DOM copy button & unit tests).
+ * Branches accurately between token-based and prompt-only reports in English.
+ */
+export function buildVideoDescriptionText(M, chapters = "", fallbackRepoUrl = "https://github.com/lonelymoon87/silicon-buddy-wrapped") {
+  if (!M) return "";
+  const isEn = Boolean(M.isEn);
+  const repoTarget = M.repoUrl || fallbackRepoUrl;
+  const ctaLine = M.hideSource
+    ? ""
+    : repoTarget
+      ? (isEn ? `\n\nRun locally: ${repoTarget}` : `\n\n本机一键生成：${repoTarget}`)
+      : "";
+  const sbTag = M.sbti && M.sbti.code ? ` · SBTI ${M.sbti.code}` : "";
+  const r = M.receipt || {};
+  if (isEn) {
+    const unit = r.hasTok ? "tokens" : "prompts";
+    return `${M.year} Silicon Buddy\n\n${chapters}\n\n${fmtPlural(M.arena?.count || 0, "local agent")} · ${r.heroNum} ${unit}${sbTag}${ctaLine}\n\n#SiliconBuddy`;
+  }
+  return `${M.year} 硅基搭子总结\n\n${chapters}\n\n${M.arena?.count || 0} 款本机 Agent · ${r.heroNum} 词元${sbTag}${ctaLine}\n\n#硅基搭子总结 #SiliconBuddy`;
 }
 
 /* ------------------------------------------------------------------ */

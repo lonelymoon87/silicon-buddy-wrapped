@@ -283,7 +283,7 @@ export function buildDemoBundle() {
         { id: "busiest", tag: "Peak Day", date: `${demoYear}-09-18`, metric: "118 turns", detail: "9 sessions in one day, highest turn count of the year" },
         { id: "streak", tag: "Longest Streak", date: "08.29 – 09.20", metric: "23d streak", detail: "23 straight active days from Aug 29 to Sep 20" },
         { id: "peak_tokens", tag: "Peak Burn", date: `${demoYear}-09-14`, metric: "11.8M tok", detail: "Highest single-day token volume (12% of total)" },
-        { id: "weekend_en", tag: "Weekend Days", date: "27% share", metric: "58 days", detail: "58 weekend days with active sessions" },
+        { id: "weekend_en", tag: "Weekend Days", date: "27% of active days", metric: "58 days", detail: "58 weekend days with active sessions" },
       ],
     },
   };
@@ -320,7 +320,7 @@ export function buildDemoBundle() {
         id: "rework",
         status: "yellow",
         labelZh: "返工摩擦率",
-        labelEn: "Rework Friction",
+        labelEn: "Rework Rate",
         valueZh: "6.4% (~$182)",
         valueEn: "6.4% (~$182)",
         refZh: "参考 ≤ 5%",
@@ -334,15 +334,15 @@ export function buildDemoBundle() {
         id: "autonomy",
         status: "green",
         labelZh: "自主闭环深度",
-        labelEn: "Autonomy Depth",
+        labelEn: "Autonomous Run Length",
         valueZh: "P90 16 步 · 3.8x",
-        valueEn: "P90 16 steps · 3.8x",
+        valueEn: "16 steps at p90 · 3.8 calls/turn",
         refZh: "参考 P90 ≥ 10 步",
         refEn: "Ref P90 ≥ 10 steps",
         diagZh: "P90 连跑达 16 步，托管闭环成熟",
-        diagEn: "P90 chain hits 16 steps, strong delegation",
+        diagEn: "P90 run hits 16 steps, strong delegation",
         fixZh: "改法：把测试/校验命令写进 AGENTS.md 让它自闭环",
-        fixEn: "Fix: Put verify commands in AGENTS.md for self-check",
+        fixEn: "Tip: Add test commands to AGENTS.md so the agent can verify its own edits",
       },
       {
         id: "dropOff",
@@ -354,45 +354,45 @@ export function buildDemoBundle() {
         refZh: "参考 ≤ 35%",
         refEn: "Ref ≤ 35%",
         diagZh: "多数会话进入多轮协作，轻问速答占比低",
-        diagEn: "Most sessions enter multi-turn collaboration",
+        diagEn: "Most sessions went past one prompt",
         fixZh: "改法：查概念和改代码分开开窗，便于区分速查与实现任务",
-        fixEn: "Fix: Separate quick Q&A from implementation threads",
+        fixEn: "Tip: Separate quick Q&A from implementation threads",
       },
       {
         id: "stall",
         status: "green",
         labelZh: "早停催促率",
-        labelEn: "Stall Nudge",
+        labelEn: "Continue prompts",
         valueZh: "3.1% (149 次)",
-        valueEn: "3.1% (149x)",
+        valueEn: "3.1% · 149 nudges",
         refZh: "参考 ≤ 4%",
         refEn: "Ref ≤ 4%",
         diagZh: "很少中途停下等你敲「继续」",
         diagEn: "Rarely stalls mid-task waiting for nudges",
         fixZh: "改法：在提示词末尾写死完成条件（如直到单测全绿）",
-        fixEn: "Fix: State an explicit done condition upfront",
+        fixEn: "Tip: State an explicit done condition upfront",
       },
       {
         id: "nightDrift",
         status: "yellow",
         labelZh: "深夜纠偏词漂移",
-        labelEn: "Night Correction Drift",
+        labelEn: "After-midnight corrections",
         valueZh: "1.38x (8.6% vs 6.2%)",
         valueEn: "1.38x (8.6% vs 6.2%)",
         refZh: "参考 ≤ 1.15x",
         refEn: "Ref ≤ 1.15x",
         diagZh: "凌晨纠偏词命中率高于日间（夜 n=412 / 日 n=4408），可复盘深夜长改动",
-        diagEn: "Higher correction-phrase rate after midnight (n=412 vs 4408)",
+        diagEn: "Correction rate: 8.6% after midnight, n=412 vs. 6.2% daytime, n=4,408",
         fixZh: "改法：零点后只做小范围改动，重构留到白天",
         fixEn: "Fix: Keep post-midnight work to small isolated tasks",
       },
     ],
     harnessMatrix: [
-      { id: "claude", name: "Claude Code", shortName: "Claude", sessions: 268, toolsPerTurn: 4.4, p90Chain: 18, avgTurns: 7.9, reworkPct: 5.8, roleZh: "长程托管", roleEn: "Long-Run" },
-      { id: "codex", name: "Codex", shortName: "Codex", sessions: 196, toolsPerTurn: 3.9, p90Chain: 14, avgTurns: 7.0, reworkPct: 7.2, roleZh: "长程托管", roleEn: "Long-Run" },
-      { id: "workbuddy", name: "WorkBuddy", shortName: "WorkBuddy", sessions: 94, toolsPerTurn: 2.8, p90Chain: 8, avgTurns: 5.7, reworkPct: 6.4, roleZh: "深度协作", roleEn: "Deep Pair" },
-      { id: "cursor", name: "Cursor", shortName: "Cursor", sessions: 82, toolsPerTurn: 2.6, p90Chain: 5, avgTurns: 6.0, reworkPct: 5.9, roleZh: "深度协作", roleEn: "Deep Pair" },
-      { id: "hermes", name: "Hermes Agent", shortName: "Hermes", sessions: 44, toolsPerTurn: 3.2, p90Chain: 11, avgTurns: 6.6, reworkPct: 6.1, roleZh: "长程托管", roleEn: "Long-Run" },
+      { id: "claude", name: "Claude Code", shortName: "Claude", sessions: 268, toolsPerTurn: 4.4, p90Chain: 18, avgTurns: 7.9, reworkPct: 5.8, roleZh: "长程托管", roleEn: "Long runs" },
+      { id: "codex", name: "Codex", shortName: "Codex", sessions: 196, toolsPerTurn: 3.9, p90Chain: 14, avgTurns: 7.0, reworkPct: 7.2, roleZh: "长程托管", roleEn: "Long runs" },
+      { id: "workbuddy", name: "WorkBuddy", shortName: "WorkBuddy", sessions: 94, toolsPerTurn: 2.8, p90Chain: 8, avgTurns: 5.7, reworkPct: 6.4, roleZh: "深度协作", roleEn: "Pair programming" },
+      { id: "cursor", name: "Cursor", shortName: "Cursor", sessions: 82, toolsPerTurn: 2.6, p90Chain: 5, avgTurns: 6.0, reworkPct: 5.9, roleZh: "深度协作", roleEn: "Pair programming" },
+      { id: "hermes", name: "Hermes Agent", shortName: "Hermes", sessions: 44, toolsPerTurn: 3.2, p90Chain: 11, avgTurns: 6.6, reworkPct: 6.1, roleZh: "长程托管", roleEn: "Long runs" },
     ],
   };
 
@@ -475,37 +475,37 @@ export function buildDemoBundle() {
 
   const enDeadpan = {
     ...baseNarr.i18n.en.deadpan,
-    personaTitle: "Your workday runs two shifts, one at 3 PM and a second at 10 PM.",
+    personaTitle: "3 PM and 10 PM. Apparently you work a split shift.",
     personaSubtitle: "",
     yearKeyword: "SHIFT",
     roastSummary:
-      "You installed 68 local skills and actually called 15 of them. Plenty of chats stopped after one line, while Project #A soaked up 912 turns.",
+      "68 skills installed. 15 used. Plenty of chats ended after one prompt, while Project #A got 912 turns.",
     letter:
-      "At 3:47 AM on Oct 24 you were still going 28 rounds with me inside Project #A, right after trusting me with a 47-step run untouched. Across 162 days I took 268 sessions while Codex picked up another 196 on the side. Your post-midnight rework rate ran 1.38x daytime, so scheduling major surgery before dinner would save us both a morning cleanup.",
+      "We were still at it at 3:47 AM on Oct 24: 28 turns in Project #A, including one 47-call stretch before you stepped back in. Across 162 days I handled 268 sessions while Codex picked up 196 on the side. Your rework rate jumped 38% after midnight. My vote: refactor before dinner.",
     letterSign: "Claude Code · #1 Agent",
   };
 
   const enFieldnotes = {
     ...baseNarr.i18n.en.fieldnotes,
-    personaTitle: "From late August into September, you opened a local window 23 days straight.",
+    personaTitle: "From Aug 29 to Sep 20, you showed up in a local coding agent 23 days straight.",
     personaSubtitle: "",
     yearKeyword: "STEADY",
     roastSummary:
-      "You showed up on 214 days across 5 local agents and touched 29 repos. Most of that focus stayed anchored in Project #A, where you logged 912 turns.",
+      "You showed up on 214 days across 5 local agents and touched 29 repos. You kept coming back to Project #A: 912 turns.",
     letter:
-      "At 3:47 AM on Oct 24, you pushed 28 straight turns with me inside Project #A, and even let one chain run 47 steps untouched once the boundaries were clear. Across 162 days and 268 sessions together, the tricky fixes almost never arrived in a single pass. Most of the real progress happened quietly in those patient back-and-forth stretches.",
+      "I remember Project #A at 3:47 AM on Oct 24. We went 28 turns in that session, and at one point you let me run 47 tool calls on my own before stepping back in. Across 162 days and 268 sessions together, that October night is still the one I'd put on the postcard.",
     letterSign: "Claude Code · Late-Night Partner",
   };
 
   const enTelemetry = {
     ...baseNarr.i18n.en.telemetry,
-    personaTitle: "Your activity split into two peaks, hitting hardest at 3 PM and 10 PM.",
+    personaTitle: "Your activity peaked twice a day, at 3 PM and 10 PM.",
     personaSubtitle: "",
-    yearKeyword: "DOUBLE",
+    yearKeyword: "SPLIT",
     roastSummary:
-      "You logged 684 sessions and 96.4M new tokens across 214 active days. Peak autonomous execution reached 47 steps, with Project #A taking 912 turns.",
+      "You logged 684 sessions and 96.4M new tokens across 214 active days. Longest autonomous run: 47 steps, with 912 turns in Project #A.",
     letter:
-      "On Oct 24 at 03:47, you ran 28 turns inside Project #A and let me execute 47 consecutive tool calls, my longest and latest session of the year. Across 162 active days I handled 268 sessions and 9,410 tool calls, accounting for 43% of total activity. Post-midnight revision frequency ran 1.38x daytime, making daylight hours cleaner for structural edits.",
+      "Latest session by clock time: Oct 24 at 03:47 in Project #A, covering 28 turns and a peak run of 47 consecutive tool calls. Across 162 active days I logged 268 sessions and 9,410 tool calls, 43% of your combined agent activity. Correction phrases appeared 1.38x as often after midnight as during the day.",
     letterSign: "Claude Code · Primary Engine",
   };
 

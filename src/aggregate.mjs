@@ -444,13 +444,13 @@ function computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuir
       const hFrust = hm.frustratedTurnCount > 0 ? hm.frustratedTurnCount : Math.min(h.userTurns || 0, hm.frustratedCount || 0);
       const hRework = h.userTurns >= 10 ? +((hFrust / h.userTurns) * 100).toFixed(1) : null;
       let roleZh = "轻量速查";
-      let roleEn = "Quick-Ask";
+      let roleEn = "Quick lookups";
       if (tpt >= 4.5 || p90 >= 40) {
         roleZh = "长程托管";
-        roleEn = "Long-Run";
+        roleEn = "Long runs";
       } else if (tpt >= 1.5 || avgTurns >= 4) {
         roleZh = "深度协作";
-        roleEn = "Deep Pair";
+        roleEn = "Pair programming";
       }
       return {
         id: h.id,
@@ -471,7 +471,7 @@ function computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuir
       id: "rework",
       status: reworkStatus,
       labelZh: "返工摩擦率",
-      labelEn: "Rework Friction",
+      labelEn: "Rework Rate",
       valueZh: `${reworkRatePct}%${estimatedReworkUSD > 0 ? ` (~$${estimatedReworkUSD})` : ""}`,
       valueEn: `${reworkRatePct}%${estimatedReworkUSD > 0 ? ` (~$${estimatedReworkUSD})` : ""}`,
       refZh: "参考 ≤ 5%",
@@ -489,15 +489,15 @@ function computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuir
             ? `${frustratedTurns} turns needed correction`
             : `High retry friction (~$${estimatedReworkUSD} est.)`,
       fixZh: "改法：复杂改动前先让 Agent 列 3 步计划再动手",
-      fixEn: "Fix: Ask for a 3-step plan before large edits",
+      fixEn: `${reworkStatus === "green" ? "Tip" : "Fix"}: Ask for a 3-step plan before large edits`,
     },
     {
       id: "autonomy",
       status: autonomyStatus,
       labelZh: "自主闭环深度",
-      labelEn: "Autonomy Depth",
+      labelEn: "Autonomous Run Length",
       valueZh: `P90 ${p90Chain} 步 · ${toolsPerTurn}x`,
-      valueEn: `P90 ${p90Chain} steps · ${toolsPerTurn}x`,
+      valueEn: `${p90Chain} steps at p90 · ${toolsPerTurn} calls/turn`,
       refZh: "参考 P90 ≥ 10 步",
       refEn: "Ref P90 ≥ 10 steps",
       diagZh:
@@ -506,10 +506,10 @@ function computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuir
           : `多数会话仍靠人工逐步推进`,
       diagEn:
         autonomyStatus === "green"
-          ? `${toolsPerTurn} tools/turn, strong delegation`
+          ? `${toolsPerTurn} calls/turn, strong delegation`
           : `Most runs still tightly hand-held`,
       fixZh: "改法：把校验命令写进 AGENTS.md 自闭环",
-      fixEn: "Fix: Put verify commands in AGENTS.md for self-check",
+      fixEn: `${autonomyStatus === "green" ? "Tip" : "Fix"}: Add test commands to AGENTS.md so the agent can verify its own edits`,
     },
     {
       id: "dropOff",
@@ -530,18 +530,18 @@ function computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuir
         transcriptSessionCount === 0
           ? "Only metadata-indexed sessions detected"
           : dropStatus === "green"
-            ? "Most sessions enter multi-turn collaboration"
+            ? "Most sessions went past one prompt"
             : `${shortSessions}/${transcriptSessionCount} sessions ended within 1 turn (incl. quick Q&A)`,
       fixZh: "改法：查概念和改代码分开开窗，便于区分速查与实现任务",
-      fixEn: "Fix: Separate quick Q&A from implementation threads",
+      fixEn: `${dropStatus === "green" ? "Tip" : "Fix"}: Separate quick Q&A from implementation threads`,
     },
     {
       id: "stall",
       status: stallStatus,
       labelZh: "早停催促率",
-      labelEn: "Stall Nudge",
+      labelEn: "Continue prompts",
       valueZh: `${continueRatePct}% (${continueCount} 次)`,
-      valueEn: `${continueRatePct}% (${continueCount}x)`,
+      valueEn: `${continueRatePct}% · ${continueCount} ${continueCount === 1 ? "nudge" : "nudges"}`,
       refZh: "参考 ≤ 4%",
       refEn: "Ref ≤ 4%",
       diagZh:
@@ -551,15 +551,15 @@ function computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuir
       diagEn:
         stallStatus === "green"
           ? "Rarely stalls mid-task waiting for nudges"
-          : `Needed "keep going" nudges ${continueCount} times (n=${analyzedTurns})`,
+          : `Needed "keep going" nudges ${continueCount} ${continueCount === 1 ? "time" : "times"} (n=${analyzedTurns})`,
       fixZh: "改法：在提示词末尾写死完成条件（如直到单测全绿）",
-      fixEn: "Fix: State an explicit done condition upfront",
+      fixEn: `${stallStatus === "green" ? "Tip" : "Fix"}: State an explicit done condition upfront`,
     },
     {
       id: "nightDrift",
       status: nightStatus,
       labelZh: "深夜纠偏词漂移",
-      labelEn: "Night Correction Drift",
+      labelEn: "After-midnight corrections",
       valueZh: hasNightSample ? `${nightDriftRatio}x (${nightReworkPct}% vs ${dayReworkPct}%)` : `样本不足 (n=${nightTurns})`,
       valueEn: hasNightSample ? `${nightDriftRatio}x (${nightReworkPct}% vs ${dayReworkPct}%)` : `Low N (n=${nightTurns})`,
       refZh: "参考 ≤ 1.15x",
@@ -572,10 +572,10 @@ function computeEvalDiagnostics(summary, allSessions, combinedMood, combinedQuir
       diagEn: !hasNightSample
         ? `Under 15 analyzed late-night turns (${nightTurns}); skipped to avoid noise`
         : nightStatus === "green"
-          ? `Correction-phrase rate holds steady past midnight (n=${nightTurns} vs ${dayTurns})`
-          : `Higher correction-phrase rate after midnight (n=${nightTurns} vs ${dayTurns})`,
+          ? `Correction rate holds steady: ${nightReworkPct}% after midnight, n=${nightTurns.toLocaleString("en-US")} vs. ${dayReworkPct}% daytime, n=${dayTurns.toLocaleString("en-US")}`
+          : `Correction rate: ${nightReworkPct}% after midnight, n=${nightTurns.toLocaleString("en-US")} vs. ${dayReworkPct}% daytime, n=${dayTurns.toLocaleString("en-US")}`,
       fixZh: "改法：零点后只做小范围改动，重构留到白天",
-      fixEn: "Fix: Keep post-midnight work to small isolated tasks",
+      fixEn: `${nightStatus === "green" ? "Tip" : "Fix"}: Keep post-midnight work to small isolated tasks`,
     },
   ];
 

@@ -98,7 +98,7 @@ If the target `summary.json` (`$HOME/.silicon-buddy-wrapped/runs/<slug>/summary.
     --prior "$HOME/.silicon-buddy-wrapped/narrative.json" \
     --out "$HOME/.silicon-buddy-wrapped/narrative-input.json"
   ```
-- Read **ONLY** `$HOME/.silicon-buddy-wrapped/narrative-input.json` (using `rewriteBlacklist.usedTitles`, `usedKeywords`, and `usedAngles` to pick genuinely fresh angles, headlines, and stamps without repeating the prior draft).
+- Read **ONLY** `$HOME/.silicon-buddy-wrapped/narrative-input.json` (using `rewriteBlacklist.usedTitles`, `usedKeywords`, and `usedAngles` to pick genuinely fresh angles, headlines, and stamps without repeating the prior draft, and swapping the Card 09 anchor moment too whenever `senderDossier` offers another verified event).
 - Write a brand-new `$HOME/.silicon-buddy-wrapped/narrative.json` honoring the user's requested style (update `defaultTone` if the user asks for a specific voice; if they sent the sidebar rewrite prompt as-is, refresh all 3 voices with fresh angles and phrasing), and run ONLY **Step 4** — **never omit `--narrative`**:
   ```bash
   node "<SKILL_DIR>/bin/cli.mjs" --html \
@@ -148,19 +148,19 @@ Write **only the user's primary language** (`zh` OR `en`) across the **3 voices*
 2. **Card 09 Letter (`closingNote`, `letterSign`) — grounded single-scene note from `senderDossier.senderName`.**
    - Switch to 1st person (`我` / `I` = `senderDossier.senderName`) talking directly to `你` / `you`. Skip opening salutations in both ZH and EN (Card 09's header already displays sender and recipient).
    - **Anchor strictly in `senderDossier`** (`longestSession`, `ownPeakDay`, `ownLatestNight`, `firstMetDate`, `rivalSplit`, plus `senderDossier`'s own session/day/tool counts). **Zero cross-field stitching** from global multi-tool `totals` or another harness's events/metrics. If `senderDossier.ownLatestNight` is `null`, never imply late-night sessions in the letter.
-   - **Single-scene rule (CRITICAL)**: Pick **at most ONE** specific dated moment (or one clear tool-split contrast) from `senderDossier` and linger on it — **never list `longestSession`, `ownPeakDay`, and `ownLatestNight` back-to-back as a multi-date audit log**, and never open with a full-year session/day recap.
+   - **Single-scene rule (CRITICAL)**: Pick **at most ONE** specific dated moment (or one clear tool-split contrast) from `senderDossier` and linger on it — **never list `longestSession`, `ownPeakDay`, and `ownLatestNight` back-to-back as a multi-date audit log**, and never open with a full-year session/day recap. Vary the opening cadence across the 3 voices rather than starting every voice with the same date-first syntax.
    - Give the letter natural rhythm (起承转合 — open in the moment, widen to your shared cadence, close with a personal habit observation grounded in the data): **95–140 ZH chars** (or **55–85 EN words**), **3–4 natural sentences** filling 4–5 stationery lines cleanly.
-   - **Never close with customer-service promises or future-availability clichés** — end on a specific, personal habit note grounded in the data.
+   - **Never close with customer-service promises or future-availability clichés** — end on a specific, personal habit note grounded in the data. In English, stop one sentence earlier on both Cover and Card 09: in `fieldnotes`, stay grounded in what the tool saw or did without tacking on invented fondness, affection, or sentimental morals; in `deadpan`, stop once a punchline lands instead of explaining or topping it.
    - **Bare project aliases only**: write bare `Project #A` (never attach a project/repo noun immediately after it — privacy mode replaces `Project #A` with a full noun phrase).
-   - `letterSign`: `${senderDossier.senderName} · <short natural tag>` (4–6 ZH chars / 2–3 EN words) — **never append dates or years** (Card 09 prints the date line separately underneath).
+   - `letterSign`: `${senderDossier.senderName} · <short natural tag>` (4–6 ZH chars / 2–3 EN words) — **never append dates or years** (Card 09 prints the date line separately underneath), and keep the role tag strictly from the tool's perspective (what the tool was to the user, never inverted as though the tool were the user's customer or regular).
 3. **3 genuinely distinct voices (tone & syntax across all slots; 1st person applies ONLY to Card 09 `closingNote`):**
    - **`fieldnotes`（搭子手记 / Field Notes）**: 温和克制的私信手记质感，用自然人话勾勒具体节奏与动作；Card 01 像一段贴近日常的杂志封面白描，Card 09 以「我」对「你」娓娓道来、有起承转合、留有温度但不煽情。(EN: understated personal collaborator's note — natural editorial voice upfront, closing Card 09 with grounded warmth and restraint.)
    - **`telemetry`（年度实录 / Activity Log）**: 冷静精准的客观叙事，用短句、确切数字和日期推进，少用形容词、不用感叹号，保持干净的观察实录质感而非公文口吻；Card 09 以「我」对「你」做干练克制的单场景事实回顾。(EN: crisp, steady on-the-record prose — clean declarative clauses, exact numbers and dates, minimal adjectives, zero exclamation marks, never bureaucratic filing jargon.)
    - **`deadpan`（冷面吐槽 / Deadpan）**: 平淡冷峻的反差幽默，靠真实数据落差制造笑点、损而不伤；Card 09 保持干脆利落的冷面收束。(EN: dry comedic understatement — let real numerical contrasts carry the wit without hostility, keeping Card 09 brisk and deadpan.)
 4. **Accuracy & style guardrails:**
-   - Never invent numbers and honor each `evidence[].allowedClaim`. `apiEquivalentUSD` is an **API-rate estimate** (never actual spend or savings). `oneShotSessions` only means 1 user turn (never guess why the chat ended).
+   - Never invent numbers and honor each `evidence[].allowedClaim`. `apiEquivalentUSD` is an **API-rate estimate** (never actual spend or savings). `oneShotSessions` only means 1 user turn (never guess why the chat ended). Whenever two metrics share a sentence, state explicit units for both, and keep every percentage aligned to the exact denominator you name.
    - Write natural spoken prose: skip em-dashes (`——`/`—`), corporate buzzwords, and inflated AI clichés.
-   - In Mode D, strictly avoid repeating anything in `rewriteBlacklist` (`usedTitles`, `usedKeywords`, `usedAngles`).
+   - In Mode D, strictly avoid repeating anything in `rewriteBlacklist` (`usedTitles`, `usedKeywords`, `usedAngles`), and swap the Card 09 anchor event too when `senderDossier` offers another verified moment.
    - Do **not** write `personaSubtitle` or `cardCaptions` (Card 01 uses a single editorial cover sentence; story cards intentionally omit bottom commentary).
 
 Write `$HOME/.silicon-buddy-wrapped/narrative.json` (do NOT inspect `<SKILL_DIR>/src/` files):
