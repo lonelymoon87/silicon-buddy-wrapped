@@ -2216,6 +2216,8 @@ test("Copy architecture overhaul: senderDossier isolation, buildNarrativeInput w
   assert.equal(d.rivalSplit.senderSessions, 6);
   assert.equal(d.rivalSplit.rivalSessions, 2);
   assert.ok(d.rivalSplit.rivalUsd > d.rivalSplit.senderUsd && d.rivalSplit.usdSharePct >= 70);
+  assert.equal(d.rivalSplit.allToolsUsd, +Number(trapSummary.tokens.apiEquivalentUSD).toFixed(2), "rivalSplit must include allToolsUsd denominator");
+  assert.equal(d.rivalSplit.rivalShareOfAllToolsUsdPct, d.rivalSplit.usdSharePct, "rivalShareOfAllToolsUsdPct must match backwards-compatible usdSharePct");
 
   const diskTrap = stripSummaryForDisk(trapSummary);
   assert.deepEqual(diskTrap.senderDossier, trapSummary.senderDossier, "stripSummaryForDisk must preserve senderDossier cleanly");
@@ -2313,15 +2315,56 @@ test("Copy architecture overhaul: senderDossier isolation, buildNarrativeInput w
     assert.ok(ev.id && ev.allowedClaim && ev.metrics && typeof ev.strength === "number", "evidence[] must retain id/allowedClaim/metrics/strength");
   }
   assert.equal(niTrap.senderDossier?.ownLatestNight, null, "narrative-input must preserve isolated senderDossier");
+  assert.equal(niTrap.senderDossier?.rivalSplit?.allToolsUsd, d.rivalSplit.allToolsUsd, "narrative-input rivalSplit must expose allToolsUsd");
+  assert.equal(niTrap.senderDossier?.rivalSplit?.rivalShareOfAllToolsUsdPct, d.rivalSplit.rivalShareOfAllToolsUsdPct, "narrative-input rivalSplit must expose rivalShareOfAllToolsUsdPct");
+  assert.equal("usdSharePct" in (niTrap.senderDossier?.rivalSplit || {}), false, "narrative-input rivalSplit must omit ambiguous usdSharePct key");
+  const splitEvidence = niTrap.evidence.find((e) => e.id === "sessions_vs_apiequiv");
+  assert.ok(splitEvidence, "trapSummary should surface sessions_vs_apiequiv evidence");
+  assert.equal(splitEvidence.metrics.allToolsUsd, Math.round(trapSummary.tokens.apiEquivalentUSD), "sessions_vs_apiequiv.metrics must expose allToolsUsd");
   assert.equal(niTrap.rhythm.busiestDay, undefined, "narrative-input rhythm must not leak global busiestDay");
   assert.equal(niTrap.rhythm.latestNight, undefined, "narrative-input rhythm must not leak global latestNight");
   assert.ok(niTrap.rhythm.activeHourSpan && typeof niTrap.rhythm.activeHourSpan.earliestHour === "number", "narrative-input must expose activeHourSpan");
   const niTrapRaw = JSON.stringify(niTrap);
-  assert.ok(!niTrapRaw.includes("bugPanicCount") && !niTrapRaw.includes("suggestedYearKeywords") && !niTrapRaw.includes("diagZh") && !niTrapRaw.includes("火力最猛"));
+  assert.ok(!niTrapRaw.includes("bugPanicCount") && !niTrapRaw.includes("suggestedYearKeywords") && !niTrapRaw.includes("diagZh") && !niTrapRaw.includes("火力最猛") && !niTrapRaw.includes('"usdSharePct"'));
 
   const niDemo = buildNarrativeInput(demo.summary);
   assert.ok(niDemo.models.length <= 3, "narrative-input models must cap at top 3");
   assert.ok(niDemo.projects.topProjects.length <= 3, "narrative-input topProjects must cap at top 3");
+  assert.equal(niDemo.senderDossier?.rivalSplit?.allToolsUsd, 2846.5, "demo narrative-input rivalSplit must expose allToolsUsd");
+  assert.equal(niDemo.senderDossier?.rivalSplit?.rivalShareOfAllToolsUsdPct, 26, "demo narrative-input rivalSplit must expose rivalShareOfAllToolsUsdPct");
+  assert.equal("usdSharePct" in (niDemo.senderDossier?.rivalSplit || {}), false, "demo narrative-input rivalSplit must omit ambiguous usdSharePct key");
+
+  // Legacy summary.json without allToolsUsd/rivalShareOfAllToolsUsdPct or without senderDossier must still project unambiguously
+  const legacyMultiToolSummary = {
+    ...structuredClone(demo.summary),
+    tokens: { ...demo.summary.tokens, apiEquivalentUSD: 2512 },
+    senderDossier: {
+      ...structuredClone(demo.summary.senderDossier),
+      rivalSplit: {
+        rivalName: "Claude Code",
+        senderSessions: 312,
+        rivalSessions: 118,
+        senderUsd: 318,
+        rivalUsd: 1961,
+        usdSharePct: 78,
+      },
+    },
+  };
+  const niLegacy = buildNarrativeInput(legacyMultiToolSummary);
+  assert.deepEqual(niLegacy.senderDossier?.rivalSplit, {
+    rivalName: "Claude Code",
+    senderSessions: 312,
+    rivalSessions: 118,
+    senderUsd: 318,
+    rivalUsd: 1961,
+    allToolsUsd: 2512,
+    rivalShareOfAllToolsUsdPct: 78,
+  });
+  const noDossierSummary = { ...structuredClone(demo.summary), senderDossier: null };
+  const niFallback = buildNarrativeInput(noDossierSummary);
+  assert.equal(niFallback.senderDossier?.rivalSplit?.allToolsUsd, 2846.5, "fallback senderDossier must include allToolsUsd");
+  assert.equal(niFallback.senderDossier?.rivalSplit?.rivalShareOfAllToolsUsdPct, 26, "fallback senderDossier must include rivalShareOfAllToolsUsdPct");
+  assert.equal("usdSharePct" in (niFallback.senderDossier?.rivalSplit || {}), false, "fallback narrative-input rivalSplit must omit ambiguous usdSharePct key");
 
   // 4. Mode D rewriteBlacklist (direct + CLI --narrative-input --prior) & --scan-only writes narrative-input.json
   const niRewrite = buildNarrativeInput(demo.summary, { priorNarrative: demo.narrative });

@@ -197,6 +197,7 @@ export function computeNarrativeInsights(summary) {
           usdLeader: usdLead.name,
           usdLeaderSessions: usdLead.sessions,
           usdLeaderUsd: Math.round(usdLead.apiEquivalentUSD || 0),
+          allToolsUsd: Math.round(totalUsd),
           usdLeaderSharePct: usdPct,
           sessionRatio: ratio,
         },
@@ -703,16 +704,19 @@ function deriveFallbackSenderDossier(summary) {
         : null;
     const rival = usdRival || sessionRival;
     if (rival) {
+      const rivalShareOfAllToolsUsdPct =
+        rival.hasTokenData && totalUsd > 0 && (rival.apiEquivalentUSD || 0) > 0
+          ? Math.round(((rival.apiEquivalentUSD || 0) / totalUsd) * 100)
+          : null;
       rivalSplit = {
         rivalName: rival.name,
         senderSessions: sender.sessions || 0,
         rivalSessions: rival.sessions || 0,
         senderUsd: sender.hasTokenData ? +(sender.apiEquivalentUSD || 0).toFixed(2) : null,
         rivalUsd: rival.hasTokenData ? +(rival.apiEquivalentUSD || 0).toFixed(2) : null,
-        usdSharePct:
-          rival.hasTokenData && totalUsd > 0 && (rival.apiEquivalentUSD || 0) > 0
-            ? Math.round(((rival.apiEquivalentUSD || 0) / totalUsd) * 100)
-            : null,
+        allToolsUsd: totalUsd > 0 ? +totalUsd.toFixed(2) : null,
+        rivalShareOfAllToolsUsdPct,
+        usdSharePct: rivalShareOfAllToolsUsdPct,
       };
     }
   }
@@ -944,10 +948,36 @@ export function buildNarrativeInput(summary, { priorNarrative = null } = {}) {
     metrics: ins.metrics ? structuredClone(ins.metrics) : {},
   }));
 
-  const senderDossier =
+  const rawSenderDossier =
     summary?.senderDossier && typeof summary.senderDossier === "object"
       ? structuredClone(summary.senderDossier)
       : deriveFallbackSenderDossier(summary);
+
+  const totalUsdNum = Number(tk.apiEquivalentUSD || 0);
+  const senderDossier = rawSenderDossier
+    ? {
+        ...rawSenderDossier,
+        rivalSplit: rawSenderDossier.rivalSplit
+          ? {
+              rivalName: rawSenderDossier.rivalSplit.rivalName,
+              senderSessions: rawSenderDossier.rivalSplit.senderSessions,
+              rivalSessions: rawSenderDossier.rivalSplit.rivalSessions,
+              senderUsd: rawSenderDossier.rivalSplit.senderUsd,
+              rivalUsd: rawSenderDossier.rivalSplit.rivalUsd,
+              allToolsUsd:
+                rawSenderDossier.rivalSplit.allToolsUsd != null
+                  ? rawSenderDossier.rivalSplit.allToolsUsd
+                  : totalUsdNum > 0
+                    ? +totalUsdNum.toFixed(2)
+                    : null,
+              rivalShareOfAllToolsUsdPct:
+                rawSenderDossier.rivalSplit.rivalShareOfAllToolsUsdPct != null
+                  ? rawSenderDossier.rivalSplit.rivalShareOfAllToolsUsdPct
+                  : rawSenderDossier.rivalSplit.usdSharePct ?? null,
+            }
+          : null,
+      }
+    : null;
 
   const activeHourSpan = computeActiveHourSpan(rh.hourCounts);
   const sessions = Number(tot.sessions || 0);

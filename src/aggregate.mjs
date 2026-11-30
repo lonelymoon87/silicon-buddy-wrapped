@@ -810,16 +810,19 @@ function computeSenderDossier({
         : null;
     const rival = usdRival || sessionRival;
     if (rival) {
+      const rivalShareOfAllToolsUsdPct =
+        rival.hasTokenData && totalUsd > 0 && (rival.apiEquivalentUSD || 0) > 0
+          ? Math.round(((rival.apiEquivalentUSD || 0) / totalUsd) * 100)
+          : null;
       rivalSplit = {
         rivalName: rival.name,
         senderSessions: sender.sessions || 0,
         rivalSessions: rival.sessions || 0,
         senderUsd: sender.hasTokenData ? +(sender.apiEquivalentUSD || 0).toFixed(2) : null,
         rivalUsd: rival.hasTokenData ? +(rival.apiEquivalentUSD || 0).toFixed(2) : null,
-        usdSharePct:
-          rival.hasTokenData && totalUsd > 0 && (rival.apiEquivalentUSD || 0) > 0
-            ? Math.round(((rival.apiEquivalentUSD || 0) / totalUsd) * 100)
-            : null,
+        allToolsUsd: totalUsd > 0 ? +totalUsd.toFixed(2) : null,
+        rivalShareOfAllToolsUsdPct,
+        usdSharePct: rivalShareOfAllToolsUsdPct,
       };
     }
   }

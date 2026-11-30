@@ -428,6 +428,8 @@ export function buildDemoBundle() {
       rivalSessions: 196,
       senderUsd: 1940.2,
       rivalUsd: 742.8,
+      allToolsUsd: 2846.5,
+      rivalShareOfAllToolsUsdPct: 26,
       usdSharePct: 26,
     },
   };
