@@ -63,6 +63,7 @@ const stagePkgPath = path.join(STAGE, "package.json");
 const stagePkg = JSON.parse(fs.readFileSync(stagePkgPath, "utf8"));
 if (stagePkg.scripts) {
   delete stagePkg.scripts["build:skill"];
+  delete stagePkg.scripts["build:pages"];
   delete stagePkg.scripts["sync:manifests"];
   delete stagePkg.scripts["check:plugins"];
   delete stagePkg.scripts["release:prep"];

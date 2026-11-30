@@ -87,40 +87,22 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           PAGES_DIR="dist/pages"
-          rm -rf "$PAGES_DIR"
-          mkdir -p "$PAGES_DIR"
-
-          node bin/cli.mjs --demo --html --no-open --out "${PAGES_DIR}/index.html"
-          cp assets/logo.svg "${PAGES_DIR}/favicon.svg"
-          : > "${PAGES_DIR}/.nojekyll"
+          OG_TMP="dist/og-preview.png"
+          rm -rf "$PAGES_DIR" "$OG_TMP"
 
           if git fetch --depth=1 origin gh-pages 2>/dev/null; then
             if git cat-file -e FETCH_HEAD:og-preview.png 2>/dev/null; then
-              git show FETCH_HEAD:og-preview.png > "${PAGES_DIR}/og-preview.png"
+              mkdir -p dist
+              git show FETCH_HEAD:og-preview.png > "$OG_TMP"
             fi
           fi
 
-          node --input-type=module - <<'EOF'
-          import fs from "node:fs";
-          const htmlPath = "dist/pages/index.html";
-          let html = fs.readFileSync(htmlPath, "utf8");
-          const metaBlock = [
-            '  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />',
-            '  <meta property="og:type" content="website" />',
-            '  <meta property="og:title" content="Silicon Buddy Wrapped — Live Interactive Demo" />',
-            '  <meta property="og:description" content="Let your local AI coding agents write your year-end report — 100% local, zero deps, 28 harnesses, 5 art themes, 16+4 SBTI & 30fps story video." />',
-            '  <meta property="og:image" content="https://lonelymoon87.github.io/silicon-buddy-wrapped/og-preview.png" />',
-            '  <meta property="og:url" content="https://lonelymoon87.github.io/silicon-buddy-wrapped/" />',
-            '  <meta name="twitter:card" content="summary_large_image" />',
-          ].join("\n");
-          if (!html.includes('property="og:title"')) {
-            html = html.replace(
-              /(<title>[^<]*<\/title>)/,
-              (m) => `${m}\n${metaBlock}`
-            );
-            fs.writeFileSync(htmlPath, html, "utf8");
-          }
-          EOF
+          if [ -f "$OG_TMP" ]; then
+            node scripts/build-pages.mjs --out "$PAGES_DIR" --og-preview "$OG_TMP"
+            rm -f "$OG_TMP"
+          else
+            node scripts/build-pages.mjs --out "$PAGES_DIR"
+          fi
 
           cd "$PAGES_DIR"
           git init -b gh-pages

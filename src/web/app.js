@@ -35,7 +35,7 @@ import {
   triggerCanvasDownload,
 } from "./export.js";
 import { BRAND_LOGO_DATA_URI, DOCTOR_MASCOT_DATA_URI, iconSvg, resolveAgentIconId, resolveHarnessIconId } from "./icons.js";
-import { sbtiGlyphSvg, sbtiMascotSvg, sbtiPreloadMascots, sbtiRingChars } from "./sbti-mascots.js";
+import { sbtiCollectCodes, sbtiGlyphSvg, sbtiMascotSvg, sbtiPreloadMascots, sbtiRingChars } from "./sbti-mascots.js";
 import "./themes-art.js";
 import {
   VIDEO_MUSIC_TRACKS,
@@ -1192,6 +1192,9 @@ function appSyncEvalLed(M) {
 }
 
 function appRenderEvalModal(M) {
+  const evalDocEl = document.getElementById("evalDoctorMascot");
+  if (evalDocEl && !evalDocEl.getAttribute("src")) evalDocEl.src = DOCTOR_MASCOT_DATA_URI;
+
   renderCheckupWorkbench({
     checkup: appState.checkup,
     isEn: M.isEn,
@@ -2478,8 +2481,10 @@ function appInitShell() {
   });
   const openExportModal = async (mode) => {
     setSide(false);
-    await sbtiPreloadMascots();
-    appRenderPosterModal(buildViewModel(appActiveViewState()), mode);
+    const vm = buildViewModel(appActiveViewState());
+    const neededMascots = sbtiCollectCodes(vm.sbti);
+    await sbtiPreloadMascots(neededMascots.length ? neededMascots : null);
+    appRenderPosterModal(vm, mode);
     posterDlg.showModal();
   };
   document.getElementById("exportAllBtn").addEventListener("click", () => openExportModal("all"));
@@ -3714,8 +3719,6 @@ async function bootApp() {
 
   const brandMascotEl = document.getElementById("brandMascot");
   if (brandMascotEl) brandMascotEl.src = BRAND_LOGO_DATA_URI;
-  const evalDocEl = document.getElementById("evalDoctorMascot");
-  if (evalDocEl) evalDocEl.src = DOCTOR_MASCOT_DATA_URI;
 
   appInitControls();
   appInitShell();
@@ -3739,8 +3742,9 @@ async function bootApp() {
   const cardIdx = Number(q.get("card"));
   if (cardIdx >= 1 && cardIdx <= deck.length) appState.activeIndex = cardIdx - 1;
 
-  sbtiPreloadMascots();
   appRenderAll({ animate: true });
+  const initMascots = sbtiCollectCodes(buildViewModel(appActiveViewState()).sbti);
+  if (initMascots.length) sbtiPreloadMascots(initMascots);
   if (document.fonts?.ready) document.fonts.ready.then(() => appRenderAll({ animate: false }));
 
   // Auto-open Agent Checkup (Beta) dialog when launched with --eval, ?eval=1, or /checkup

@@ -199,7 +199,7 @@ function sbtiLoadStickerImage(code) {
   if (sbtiImgCache.has(m.code)) return sbtiImgCache.get(m.code);
 
   const img = new Image();
-  img.decoding = "sync";
+  img.decoding = "async";
   const p = new Promise((resolve) => {
     const done = () => resolve(img);
     img.onload = () => {
@@ -217,7 +217,24 @@ function sbtiLoadStickerImage(code) {
   return img;
 }
 
-/** Preloads and decodes inline sticker data URIs for crisp synchronous Canvas 2D & video draws. */
+/** Collects the minimal set of SBTI sticker codes rendered by a report view model. */
+export function sbtiCollectCodes(sbti) {
+  if (!sbti || typeof sbti !== "object") return [];
+  const out = new Set();
+  if (sbti.code) out.add(sbti.code);
+  if (sbti.base) out.add(sbti.base);
+  if (Array.isArray(sbti.eggs)) {
+    for (const egg of sbti.eggs) {
+      if (egg && egg.unlocked && egg.code) out.add(egg.code);
+    }
+    if (sbti.eggs.some((egg) => egg && !egg.unlocked)) {
+      out.add(sbti.lockedSprite || "404");
+    }
+  }
+  return [...out];
+}
+
+/** Preloads and decodes sticker assets for crisp synchronous Canvas 2D & video draws. */
 export function sbtiPreloadMascots(codes = null) {
   if (typeof Image === "undefined") return Promise.resolve();
   const list = Array.isArray(codes) && codes.length ? codes : SBTI_MASCOT_CODES;
@@ -229,10 +246,6 @@ export function sbtiPreloadMascots(codes = null) {
     if (p) pending.push(p);
   }
   return Promise.all(pending).then(() => undefined);
-}
-
-if (typeof Image !== "undefined") {
-  sbtiPreloadMascots();
 }
 
 function sbtiBuildPath2D(kind, geom) {

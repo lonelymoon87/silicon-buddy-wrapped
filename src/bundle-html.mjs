@@ -14,7 +14,7 @@ const WEB_DIR = path.join(__dirname, "web");
  * concatenated into ONE classic IIFE <script> inside a single portable HTML file.
  * Works cleanly under `file://` in Chrome/Safari with ZERO CORS errors.
  */
-function stripEsmModuleSyntax(source) {
+export function stripEsmModuleSyntax(source) {
   return source
     // Multi-line or single-line relative imports (./ or ../ or ../../):
     .replace(/^\s*import\s+[\s\S]*?from\s+["'](?:\.\.?\/)+[^"']+["']\s*;?\s*$/gm, "")
@@ -27,7 +27,7 @@ function stripEsmModuleSyntax(source) {
     .replace(/^\s*export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm, "");
 }
 
-function safeInlineJson(obj) {
+export function safeInlineJson(obj) {
   return JSON.stringify(obj)
     .replace(/<\/script/gi, "<\\/script")
     .replace(/\u2028/g, "\\u2028")
@@ -61,10 +61,9 @@ function sanitizeCheckupPreview(ck, hydratedSummary) {
 }
 
 /**
- * Builds a completely self-contained, double-click-openable offline HTML report.
- * Includes inline CSS, inline JS (icons + export + video + checkup preview + app), and inline data payload.
+ * Hydrates and sanitizes the inline payload shared by portable HTML reports and static demo builds.
  */
-export function buildPortableHtml({
+export function buildPortablePayload({
   summary,
   narrative,
   localLabels = null,
@@ -81,6 +80,25 @@ export function buildPortableHtml({
   const hydratedPaSummary = paSummary ? hydrateSummaryForRender(paSummary) : null;
   const cleanOwner = Array.from(String(defaultOwner || "").replace(/[\r\n\t]+/g, " ").trim()).slice(0, 20).join("");
   const safeCheckup = sanitizeCheckupPreview(checkup, hydratedSummary);
+
+  return {
+    summary: hydratedSummary,
+    narrative: effectiveNarrative,
+    ...(localLabels && Object.keys(localLabels).length ? { localLabels } : {}),
+    ...(hydratedPaSummary ? { paSummary: hydratedPaSummary } : {}),
+    ...(paLocalLabels && Object.keys(paLocalLabels).length ? { paLocalLabels } : {}),
+    ...(safeCheckup ? { checkup: safeCheckup } : {}),
+    ...(defaultShowEval ? { defaultShowEval: true } : {}),
+    ...(cleanOwner ? { defaultOwner: cleanOwner } : {}),
+  };
+}
+
+/**
+ * Builds a completely self-contained, double-click-openable offline HTML report.
+ * Includes inline CSS, inline JS (icons + export + video + checkup preview + app), and inline data payload.
+ */
+export function buildPortableHtml(opts) {
+  const payload = buildPortablePayload(opts);
 
   let html = fs.readFileSync(path.join(WEB_DIR, "index.html"), "utf8");
   const css = fs.readFileSync(path.join(WEB_DIR, "styles.css"), "utf8");
@@ -119,17 +137,6 @@ export function buildPortableHtml({
   if (fs.existsSync(appFull)) {
     chunks.push(`/* ===== app.js ===== */\n${stripEsmModuleSyntax(fs.readFileSync(appFull, "utf8"))}`);
   }
-
-  const payload = {
-    summary: hydratedSummary,
-    narrative: effectiveNarrative,
-    ...(localLabels && Object.keys(localLabels).length ? { localLabels } : {}),
-    ...(hydratedPaSummary ? { paSummary: hydratedPaSummary } : {}),
-    ...(paLocalLabels && Object.keys(paLocalLabels).length ? { paLocalLabels } : {}),
-    ...(safeCheckup ? { checkup: safeCheckup } : {}),
-    ...(defaultShowEval ? { defaultShowEval: true } : {}),
-    ...(cleanOwner ? { defaultOwner: cleanOwner } : {}),
-  };
 
   const inlineScript = `<script>
 window.__WRAPPED_DATA__ = ${safeInlineJson(payload)};

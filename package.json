@@ -50,6 +50,7 @@
     "dry-run": "node bin/cli.mjs --dry-run",
     "scan": "node bin/cli.mjs --scan-only",
     "build:skill": "node scripts/build-skill.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
     "sync:manifests": "node scripts/sync-manifests.mjs",
     "check:plugins": "node scripts/sync-manifests.mjs --check",
     "release:prep": "node scripts/release.mjs",

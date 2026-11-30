@@ -30,7 +30,8 @@ import "../src/web/themes-art.js";
 import { SKIN_IDS, PALETTES } from "../src/web/export.js";
 import { VIDEO_MUSIC_TRACKS, resolveVideoMusicTrack } from "../src/web/video.js";
 import { VID_AUDIO_BANK } from "../src/web/video-audio-data.js";
-import { SBTI_MASCOT_PALS } from "../src/web/sbti-mascots.js";
+import { SBTI_MASCOT_PALS, sbtiCollectCodes } from "../src/web/sbti-mascots.js";
+import { buildPagesSite, minifyCss, stripJsCommentsAndIndent } from "../scripts/build-pages.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -647,4 +648,94 @@ test("macOS LaunchServices HTTPS handler parsing keeps real browsers, rejects ID
     linuxCalls.map(([c]) => c),
     ["x-www-browser", "xdg-open"]
   );
+});
+
+test("Static Pages demo build externalizes MP3 audio & WebP stickers, keeps initial critical budget < 350 KB gzip, and preserves syntax", () => {
+  // 1. Unit-test JS comment/indent stripper on tricky division, regex, URL, and nested template cases
+  const sampleJs = [
+    "// leading comment",
+    'const url = "https://example.com/a//b/*c*/";',
+    "const ratio = (a + b) / c + (d + e) / f;",
+    "if (ok) /foo\\/bar/gi.test(url);",
+    "const tpl = `line1 // keep\n  ${x ? `inner /* keep */ ${y}` : ''}\n  end`;",
+    "let n = 0; n++; const q = n / 2;",
+  ].join("\n");
+  const stripped = stripJsCommentsAndIndent(sampleJs);
+  assert.doesNotThrow(() => new vm.Script(stripped, { filename: "strip-sample.js" }));
+  assert.ok(stripped.includes('"https://example.com/a//b/*c*/"'));
+  assert.ok(stripped.includes("(a + b) / c + (d + e) / f"));
+  assert.ok(stripped.includes("/foo\\/bar/gi.test(url)"));
+  assert.ok(stripped.includes("line1 // keep"));
+  assert.ok(stripped.includes("inner /* keep */"));
+  assert.equal(stripped.includes("leading comment"), false);
+
+  // 2. Unit-test CSS minifier preserves calc() spacing and data URLs
+  const sampleCss = '/* hdr */ .box { width: calc(100% - 16px); background: url("data:image/svg+xml;utf8,<svg/>"); }\n';
+  const minCss = minifyCss(sampleCss);
+  assert.equal(minCss.includes("hdr"), false);
+  assert.ok(minCss.includes("calc(100% - 16px)"));
+  assert.ok(minCss.includes('url("data:image/svg+xml;utf8,<svg/>")'));
+
+  // 3. sbtiCollectCodes collects only the minimal stickers rendered for a report
+  const collected = sbtiCollectCodes({
+    code: "FOMO",
+    base: "QFNA",
+    lockedSprite: "MYSTERY",
+    eggs: [
+      { code: "FOMO", unlocked: true },
+      { code: "ZZZZ", unlocked: false },
+    ],
+  });
+  assert.deepEqual(collected.sort(), ["FOMO", "MYSTERY", "QFNA"]);
+
+  // 4. Full static Pages build in an isolated temp directory
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sbw-pages-test-"));
+  try {
+    const fakeOg = path.join(tmpDir, "src-og.png");
+    fs.writeFileSync(fakeOg, Buffer.from("fake-png-bytes"));
+    const outDir = path.join(tmpDir, "pages");
+
+    const metrics = buildPagesSite({ outDir, ogPreviewPath: fakeOg });
+    assert.equal(metrics.audioCount, 8);
+    assert.equal(metrics.stickerCount, 22);
+    assert.ok(
+      metrics.initialGzipBytes < 350 * 1024,
+      `Initial critical gzip payload should be < 350 KB, got ${(metrics.initialGzipBytes / 1024).toFixed(1)} KB`
+    );
+
+    const html = fs.readFileSync(path.join(outDir, "index.html"), "utf8");
+    const js = fs.readFileSync(path.join(outDir, metrics.jsFile), "utf8");
+    const css = fs.readFileSync(path.join(outDir, metrics.cssFile), "utf8");
+
+    assert.ok(html.includes(`href="./${metrics.cssFile}"`));
+    assert.ok(html.includes(`<script defer src="./${metrics.jsFile}"></script>`));
+    assert.ok(html.includes('href="./stickers/brand.webp"'));
+    assert.ok(html.includes(`href="./stickers/${metrics.activeSbtiCode}.webp"`));
+    assert.ok(html.includes("window.__WRAPPED_DATA__="));
+    assert.equal(html.includes('href="/styles.css"'), false);
+    assert.equal(html.includes('src="/app.js"'), false);
+    assert.equal(js.includes("data:image/webp;base64,"), false, "Pages JS must not inline WebP base64 blobs");
+    assert.equal(js.includes('"b64":'), false, "Pages JS must not inline MP3 base64 blobs");
+    assert.ok(js.includes('"./audio/lofi.mp3"'), "Pages JS must reference external audio tracks");
+    assert.ok(js.includes('"./stickers/FOMO.webp"'), "Pages JS must reference external stickers");
+    assert.ok(js.includes('"./stickers/PLZ.webp"'), "Pages JS must sanitize PLZ! sticker filename");
+    assert.doesNotThrow(() => new vm.Script(js, { filename: metrics.jsFile }));
+    assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
+
+    for (const trackId of ["lofi", "minimal", "synthwave", "electro", "indie", "guofeng", "bossa", "shuffle"]) {
+      const mp3Path = path.join(outDir, "audio", `${trackId}.mp3`);
+      assert.ok(fs.existsSync(mp3Path) && fs.statSync(mp3Path).size > 100_000, `Missing MP3: ${trackId}`);
+    }
+    for (const sticker of ["brand.webp", "doctor.webp", "FOMO.webp", "MYSTERY.webp", "PLZ.webp", "404.webp"]) {
+      const webpPath = path.join(outDir, "stickers", sticker);
+      assert.ok(fs.existsSync(webpPath), `Missing WebP: ${sticker}`);
+      const hdr = fs.readFileSync(webpPath).subarray(0, 4).toString("ascii");
+      assert.equal(hdr, "RIFF", `${sticker} must have valid RIFF/WebP header`);
+    }
+    assert.ok(fs.existsSync(path.join(outDir, "favicon.svg")));
+    assert.ok(fs.existsSync(path.join(outDir, ".nojekyll")));
+    assert.equal(fs.readFileSync(path.join(outDir, "og-preview.png"), "utf8"), "fake-png-bytes");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

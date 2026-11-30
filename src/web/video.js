@@ -44,7 +44,7 @@ import {
   triggerBlobDownload,
   wrapLines,
 } from "./export.js";
-import { sbtiDrawMascot, sbtiPreloadMascots } from "./sbti-mascots.js";
+import { sbtiCollectCodes, sbtiDrawMascot, sbtiPreloadMascots } from "./sbti-mascots.js";
 import { VID_AUDIO_BANK, VID_AUDIO_DECODE_B64 } from "./video-audio-data.js";
 
 const VID_FPS = 30;
@@ -1225,6 +1225,30 @@ function vidDetectAudioGrid(audioBuffer) {
   }
 }
 
+const vidRawAudioCache = new Map();
+
+async function vidLoadEntryArrayBuffer(entry) {
+  if (!entry) return null;
+  if (entry.b64) return VID_AUDIO_DECODE_B64(entry.b64);
+  if (entry.url && typeof fetch === "function") {
+    const key = entry.id || entry.url;
+    let pending = vidRawAudioCache.get(key);
+    if (!pending) {
+      pending = fetch(entry.url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .catch(() => null);
+      vidRawAudioCache.set(key, pending);
+    }
+    const buf = await pending;
+    if (!buf) {
+      vidRawAudioCache.delete(key);
+      return null;
+    }
+    return buf.slice(0);
+  }
+  return null;
+}
+
 async function vidDecodeStudioBuffer(ac, trackId, customArrayBuffer = null) {
   if (!ac) return { buffer: null, grid: vidTrackGrid(trackId) };
   if (trackId === "custom" && customArrayBuffer) {
@@ -1237,9 +1261,9 @@ async function vidDecodeStudioBuffer(ac, trackId, customArrayBuffer = null) {
     }
   }
   const entry = VID_AUDIO_BANK[trackId] || VID_AUDIO_BANK.lofi || Object.values(VID_AUDIO_BANK)[0];
-  if (entry && entry.b64) {
+  if (entry && (entry.b64 || entry.url)) {
     try {
-      const rawBuf = VID_AUDIO_DECODE_B64(entry.b64);
+      const rawBuf = await vidLoadEntryArrayBuffer(entry);
       if (rawBuf) {
         const decoded = await ac.decodeAudioData(rawBuf);
         return { buffer: decoded, grid: vidTrackGrid(entry.id) };
@@ -1550,12 +1574,13 @@ export async function prepareVideoKit(
   state,
   { aspect = "9x16", edition = DEFAULT_VIDEO_EDITION, trackId = "lofi", beatGrid = null, withSound = true } = {}
 ) {
-  await sbtiPreloadMascots();
   const G = VID_GEOMS[aspect] || VID_GEOMS["9x16"];
   const ed = vidGetEdition(edition);
   const spec = getSkinSpec(state.theme);
   const pal = spec.palette;
   const M = buildViewModel(state);
+  const neededMascots = sbtiCollectCodes(M.sbti);
+  await sbtiPreloadMascots(neededMascots.length ? neededMascots : null);
   const grid = vidTrackGrid(trackId, beatGrid);
   const scenes = vidBuildScenes(M.deck, { edition: ed.id, trackId, beatGrid: grid, theme: spec.id });
   const totalSec = scenes.reduce((s, sc) => s + sc.dur, 0);
