@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-11-30
+
+### Changed
+- Split GitHub Pages static demo assets via `scripts/build-pages.mjs` to externalize and lazy-load studio audio tracks and SBTI sticker assets for faster initial load, while keeping local portable single-file HTML exports self-contained.
+- Polished native English copy across the interactive demo (`src/demo.mjs`), SBTI catalog (`src/web/sbti-catalog.js`), web UI, poster/receipt exports, video captions, and `SKILL.md` English writing guidance (understated endings, tool-perspective `letterSign`, explicit metric units, denominator alignment, and Mode D Card 09 anchor swaps).
+
+### Fixed
+- Clarified the all-tools API-equivalent USD denominator in `senderDossier.rivalSplit` by adding `allToolsUsd` and `rivalShareOfAllToolsUsdPct` (preserving `usdSharePct` on `summary.json` for backwards compatibility), projecting unambiguous keys in `narrative-input.json`, and adding `allToolsUsd` to `sessions_vs_apiequiv` evidence metrics.
+
 ## [0.1.3] - 2026-11-30
 
 ### Added
@@ -56,7 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-machine redacted `.sbw.json` export & merge and built-in Agent Checkup (Beta).
 - Multi-harness packaging for Claude Code, Codex, DSH, and standalone Skill ZIP releases, plus interactive GitHub Pages demo.
 
-[Unreleased]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.0...v0.1.1
