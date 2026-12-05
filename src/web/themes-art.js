@@ -741,9 +741,9 @@ export const ART_THEME_RENDERERS = {
       });
       ctx.restore();
     },
-    drawSkinBar(ctx, pal, x, y, totalW, h, fillW, fillColor, { isLead }) {
+    drawSkinBar(ctx, pal, x, y, totalW, h, fillW, fillColor, { isLead, keepColor = false }) {
       const bh = Math.max(6, h + 1);
-      const activeCol = isLead ? pal.accent : fillColor === pal.ink ? pal.accent2 : fillColor;
+      const activeCol = keepColor && fillColor ? fillColor : (isLead ? pal.accent : fillColor === pal.ink ? pal.accent2 : fillColor);
       ctx.fillStyle = pal.track;
       ctx.fillRect(x, y, totalW, bh);
       ctx.fillStyle = activeCol;
@@ -973,7 +973,7 @@ export const ART_THEME_RENDERERS = {
       erodeInk(ctx, pal, word, 47, 40);
       ctx.restore();
     },
-    drawSkinBar(ctx, pal, x, y, totalW, h, fillW, fillColor, { isLead }) {
+    drawSkinBar(ctx, pal, x, y, totalW, h, fillW, fillColor, { isLead, keepColor = false }) {
       ctx.fillStyle = pal.track;
       ctx.fillRect(x, y, totalW, h);
       ctx.save();
@@ -981,7 +981,7 @@ export const ART_THEME_RENDERERS = {
       ctx.fillStyle = pal.risoShift || "#FF533D";
       ctx.fillRect(x + 2.5, y + 2, fillW, h);
       ctx.restore();
-      ctx.fillStyle = isLead ? pal.accent : fillColor;
+      ctx.fillStyle = keepColor && fillColor ? fillColor : (isLead ? pal.accent : fillColor);
       ctx.fillRect(x, y, fillW, h);
     },
     drawYearGhost(ctx, year, x, y, size, family, spacing) {
@@ -1325,11 +1325,11 @@ export const ART_THEME_RENDERERS = {
         color: pal.ink,
       });
     },
-    drawSkinBar(ctx, pal, x, y, totalW, h, fillW, _fillColor, { isLead }) {
+    drawSkinBar(ctx, pal, x, y, totalW, h, fillW, fillColor, { isLead, keepColor = false }) {
       const bh = Math.max(5, h);
       ctx.fillStyle = pal.track;
       ctx.fillRect(x, y, totalW, bh);
-      ctx.fillStyle = isLead ? pal.accent : pal.accent2;
+      ctx.fillStyle = keepColor && fillColor ? fillColor : (isLead ? pal.accent : pal.accent2);
       ctx.fillRect(x, y, fillW, bh);
       ctx.fillStyle = "rgba(255, 244, 214, 0.28)";
       ctx.fillRect(x, y, fillW, Math.max(1, bh * 0.28));

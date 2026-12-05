@@ -640,12 +640,85 @@ export function getSkinSpec(themeOrPal) {
 /* Formatting & shared helpers (used by app.js / video.js as well)    */
 /* ------------------------------------------------------------------ */
 
+export const SKIN_MODEL_PALETTES = {
+  receipt: { slots: ["#C23B22", "#24201A", "#2D6A4F", "#B4691E", "#3D5A80"], other: "#B8AD96" },
+  ink: { slots: ["#FFB454", "#3FB950", "#58A6FF", "#BC8CFF", "#F778BA"], other: "#566373" },
+  acid: { slots: ["#C8FF2E", "#FF3D9A", "#7C5CFF", "#00E5FF", "#FF8A2B"], other: "#524870" },
+  risograph: { slots: ["#1A45E5", "#D93829", "#1E7A56", "#E08A1E", "#8C3F8F"], other: "#AEB7C9" },
+  guofeng: { slots: ["#A8321F", "#1E4F6E", "#B8862D", "#5B4B7A", "#3D6B5E"], other: "#B8A88A" },
+};
+
 export function fmtCompact(n) {
   const num = Number(n || 0);
   if (num >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(2)}B`;
   if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
   if (num >= 10_000) return `${(num / 1_000).toFixed(1)}K`;
   return Math.round(num).toLocaleString("en-US");
+}
+
+export function fmtBarCompact(n) {
+  const num = Number(n || 0);
+  if (num <= 0) return "0";
+  if (num >= 999_500_000) {
+    const b = num / 1_000_000_000;
+    return `${b >= 9.95 ? Math.round(b) : b.toFixed(1)}B`;
+  }
+  if (num >= 999_500) {
+    const m = num / 1_000_000;
+    return `${m >= 99.95 ? Math.round(m) : m.toFixed(1)}M`;
+  }
+  if (num >= 1_000) {
+    const k = num / 1_000;
+    return `${k >= 9.95 ? Math.round(k) : k.toFixed(1)}K`;
+  }
+  return String(Math.round(num));
+}
+
+/**
+ * Computes exact stacked bar segment heights strictly within total bar height `totalH <= plotH`,
+ * preventing short-month inflation and peak-bar top overlap while preserving tiny-sliver visibility.
+ */
+export function layoutStackedSegments(segments, plotH) {
+  if (!Array.isArray(segments) || segments.length === 0 || !(plotH > 0)) {
+    return { totalH: 0, items: [] };
+  }
+  const ratios = segments.map((s) => Math.max(0, Number(s?.ratio) || 0));
+  const sumRatio = ratios.reduce((acc, r) => acc + r, 0);
+  if (sumRatio <= 0) return { totalH: 0, items: [] };
+
+  const totalH = Math.min(plotH, Math.max(2.5, sumRatio * plotH));
+  const heights = ratios.map((r) => (r / sumRatio) * totalH);
+
+  const floor = totalH >= segments.length * 2.4 ? 1.5 : 0;
+  if (floor > 0) {
+    let deficit = 0;
+    let surplus = 0;
+    for (const h of heights) {
+      if (h < floor) deficit += floor - h;
+      else if (h > floor) surplus += h - floor;
+    }
+    if (deficit > 0 && surplus > deficit) {
+      for (let i = 0; i < heights.length; i++) {
+        if (heights[i] < floor) heights[i] = floor;
+        else if (heights[i] > floor) heights[i] -= ((heights[i] - floor) / surplus) * deficit;
+      }
+    }
+  }
+
+  let acc = 0;
+  const items = [];
+  for (let i = 0; i < segments.length; i++) {
+    const h = heights[i];
+    const prevH = i > 0 ? heights[i - 1] : 0;
+    items.push({
+      seg: segments[i],
+      bottomOffset: acc,
+      h,
+      drawSep: i > 0 && prevH >= 2.4 && h >= 2.0,
+    });
+    acc += h;
+  }
+  return { totalH, items };
 }
 
 export function fmtInt(n) {
@@ -1618,23 +1691,118 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     receiptRows.push(isEn ? ["FOCUS HOURS", `${tot.estimatedActiveHours ?? 0}h`] : ["并肩时长", `${tot.estimatedActiveHours ?? 0} 小时`]);
   }
 
-  /* --- models (up to 10) --- */
+  /* --- models (unified Top 5 + Other, 1:1 color-synced with monthly stacked bars) --- */
   const rawModels = summary.models || [];
-  const maxModelTok = Math.max(1, ...rawModels.map((m) => m.billableNewTokens || m.turns || 0));
-  const modelRows = rawModels.slice(0, 10).map((m, i) => {
+  const skinModelPal = SKIN_MODEL_PALETTES[themeKey] || SKIN_MODEL_PALETTES.receipt;
+  const top5Models = rawModels.slice(0, 5);
+  const overflowSummary = summary.modelsOther || null;
+  const overflowSlice = rawModels.slice(5);
+  const otherModelCount = overflowSummary?.count > 0 ? overflowSummary.count : overflowSlice.length;
+  const otherBillable =
+    overflowSummary?.count > 0
+      ? Number(overflowSummary.billableNewTokens || 0)
+      : overflowSlice.reduce((acc, m) => acc + Number(m.billableNewTokens || 0), 0);
+  const otherTurns =
+    overflowSummary?.count > 0
+      ? Number(overflowSummary.turns || 0)
+      : overflowSlice.reduce((acc, m) => acc + Number(m.turns || 0), 0);
+  const otherVal = otherBillable > 0 ? otherBillable : otherTurns;
+  const totalModelCount = Math.max(rawModels.length, top5Models.length + otherModelCount);
+  const maxModelTok = Math.max(
+    1,
+    ...top5Models.map((m) => m.billableNewTokens || m.turns || 0),
+    otherModelCount > 0 ? otherVal : 0
+  );
+
+  const modelRows = top5Models.map((m, i) => {
     const provider = m.provider || resolveHarnessIconId(m.model);
     const val = m.billableNewTokens || m.turns || 0;
     return {
       rank: pad(i + 1, 2),
       model: m.model,
       provider,
-      color: BRAND_COLORS[provider] || "#78716C",
+      slot: i,
+      isOther: false,
+      color: skinModelPal.slots[i] || skinModelPal.other,
       sharePct: m.sharePct ?? Math.max(1, Math.round((val / maxModelTok) * 100)),
       tokens: m.billableNewTokens > 0 ? fmtCompact(m.billableNewTokens) : "—",
       turns: m.turns > 0 ? (isEn ? `${fmtInt(m.turns)} turns` : `${fmtInt(m.turns)} 轮`) : "",
       w: val / maxModelTok,
     };
   });
+
+  if (otherModelCount > 0) {
+    const totalAllTok =
+      top5Models.reduce((acc, m) => acc + Number(m.billableNewTokens || 0), 0) + otherBillable;
+    const totalAllTurns =
+      top5Models.reduce((acc, m) => acc + Number(m.turns || 0), 0) + otherTurns;
+    const otherSharePct =
+      overflowSummary?.sharePct != null
+        ? overflowSummary.sharePct
+        : totalAllTok > 0
+          ? (otherBillable > 0 ? Math.max(1, Math.round((otherBillable / totalAllTok) * 100)) : 0)
+          : (totalAllTurns > 0 && otherTurns > 0 ? Math.max(1, Math.round((otherTurns / totalAllTurns) * 100)) : 0);
+    modelRows.push({
+      rank: "··",
+      model: isEn ? `Other (${otherModelCount})` : `其他 (${otherModelCount} 个)`,
+      provider: "other",
+      slot: top5Models.length,
+      isOther: true,
+      color: skinModelPal.other,
+      sharePct: otherSharePct,
+      tokens: otherBillable > 0 ? fmtCompact(otherBillable) : "—",
+      turns: otherTurns > 0 ? (isEn ? `${fmtInt(otherTurns)} turns` : `${fmtInt(otherTurns)} 轮`) : "",
+      w: Math.min(1, otherVal / maxModelTok),
+    });
+  }
+
+  let modelChart = null;
+  const mt = rh.modelTimeline;
+  if (mt && Array.isArray(mt.buckets) && mt.buckets.length >= 2 && Number(mt.totalTokens || 0) > 0) {
+    const maxBucketTok = Math.max(1, ...mt.buckets.map((b) => Number(b.totalTokens || 0)));
+    const seriesLen = Array.isArray(mt.series) ? mt.series.length : top5Models.length;
+    const chartBuckets = mt.buckets.map((b, idx) => {
+      const tot = Number(b.totalTokens || 0);
+      const isGap = Boolean(b.isGap);
+      const bySlot = Array.isArray(b.bySlot) ? b.bySlot : [];
+      const segments = [];
+      for (let sIdx = 0; sIdx < bySlot.length; sIdx++) {
+        const sv = Number(bySlot[sIdx] || 0);
+        if (sv <= 0) continue;
+        const isOtherSlot = sIdx >= seriesLen;
+        segments.push({
+          slot: sIdx,
+          color: isOtherSlot ? skinModelPal.other : (skinModelPal.slots[sIdx] || skinModelPal.other),
+          ratio: sv / maxBucketTok,
+        });
+      }
+      return {
+        key: b.key || String(idx),
+        label: b.label || "",
+        totalTokens: tot,
+        totalText: isGap ? "" : fmtBarCompact(tot),
+        isPeak: idx === mt.peakBucketIndex,
+        isGap,
+        segments,
+      };
+    });
+    const chartTotalTok = Number(mt.totalTokens || 0);
+    const chartGran = mt.granularity || "month";
+    const chartTotalLabel = mt.truncated
+      ? (isEn
+          ? `${chartGran === "week" ? "LAST 12W" : "LAST 12M"} ${fmtCompact(chartTotalTok)}`
+          : `${chartGran === "week" ? "近12周" : "近12月"} ${fmtCompact(chartTotalTok)}`)
+      : mt.hasUndatedTokens
+        ? (isEn ? `DATED ${fmtCompact(chartTotalTok)}` : `明细 ${fmtCompact(chartTotalTok)}`)
+        : (isEn ? `TOTAL ${fmtCompact(chartTotalTok)}` : `合计 ${fmtCompact(chartTotalTok)}`);
+    modelChart = {
+      granularity: chartGran,
+      totalTokens: chartTotalTok,
+      totalText: fmtCompact(chartTotalTok),
+      totalLabel: chartTotalLabel,
+      buckets: chartBuckets,
+    };
+  }
 
   /* --- skills --- */
   const sk = summary.skills || { installedCount: 0, usedCount: 0, totalInvocations: 0, topSkills: [] };
@@ -1883,7 +2051,7 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
     title: isEn ? "Agents · Models · Skills" : "搭子 · 模型 · 技能账单",
     sub: isEn ? "Full local stack in one view" : "本机全栈一单结清",
     agentsLabel: isEn ? `AGENTS (${harnesses.length})` : `主力搭子 (${harnesses.length})`,
-    modelsLabel: isEn ? `TOP MODELS (${rawModels.length})` : `主力模型 (${rawModels.length})`,
+    modelsLabel: isEn ? `TOP MODELS (${totalModelCount})` : `主力模型 (${totalModelCount})`,
     skillsLabel: isEn ? `SKILLS · ${fmtInt(sk.usedCount)}/${fmtInt(sk.installedCount)} USED` : `技能 · 启用 ${fmtInt(sk.usedCount)}/${fmtInt(sk.installedCount)}`,
     agents: harnesses.slice(0, 4).map((h, i) => ({
       rank: pad(i + 1, 2),
@@ -2084,13 +2252,12 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
       leadKicker: isEn ? "#1 MODEL" : "NO.1 主力模型",
       sectionLabel: isEn ? "TOP MODELS" : "上榜模型",
       emptyText: isEn ? "No model breakdown recorded" : "暂无模型用量明细",
-      count: rawModels.length,
+      count: totalModelCount,
       lead: modelRows[0] || null,
       rows: modelRows,
-      more: Math.max(0, rawModels.length - 10),
-      moreText: Math.max(0, rawModels.length - 10) > 0
-        ? (isEn ? `+ ${rawModels.length - 10} more models` : `+ 另有 ${rawModels.length - 10} 个模型`)
-        : "",
+      chart: modelChart,
+      more: 0,
+      moreText: "",
       caption: "",
     },
     skills: {
@@ -3050,14 +3217,14 @@ function trio(ctx, pal, items, x, y, w, { compact = false, anim = null, animDela
  * - ink: discrete terminal block segments
  * - acid / risograph / guofeng attach custom bar renderers via themes-art.js.
  */
-function drawSkinBar(ctx, pal, x, y, totalW, h, ratio, fillColor, { isLead = false, round = 0 } = {}) {
+function drawSkinBar(ctx, pal, x, y, totalW, h, ratio, fillColor, { isLead = false, round = 0, keepColor = false } = {}) {
   const spec = getSkinSpec(pal);
   const hooks = getThemeHooks(spec.id);
   const rClamped = Math.max(0, Math.min(1, Number(ratio) || 0));
   const fillW = Math.max(4, totalW * rClamped);
 
   if (hooks?.drawSkinBar) {
-    hooks.drawSkinBar(ctx, pal, x, y, totalW, h, fillW, fillColor, { isLead, round, spec });
+    hooks.drawSkinBar(ctx, pal, x, y, totalW, h, fillW, fillColor, { isLead, round, spec, keepColor });
     return;
   }
 
@@ -3065,7 +3232,7 @@ function drawSkinBar(ctx, pal, x, y, totalW, h, ratio, fillColor, { isLead = fal
     const bh = Math.max(5, h);
     const cellW = 5;
     const gap = 2;
-    const activeCol = isLead ? pal.accent : fillColor === pal.ink ? pal.accent2 : fillColor;
+    const activeCol = keepColor && fillColor ? fillColor : (isLead ? pal.accent : fillColor === pal.ink ? pal.accent2 : fillColor);
     for (let cx = x; cx < x + totalW - 0.5; cx += cellW + gap) {
       const cw = Math.min(cellW, x + totalW - cx);
       ctx.fillStyle = pal.track;
@@ -3744,6 +3911,119 @@ function paintArena(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
   return { bottom: y, gaps: G.n };
 }
 
+function drawModelsStackedChart(ctx, pal, spec, chart, x, y, w, h) {
+  const ui = spec.ui || DEFAULT_SKIN_UI;
+  const buckets = chart.buckets || [];
+  const n = buckets.length;
+  if (n < 2) return y;
+
+  // Quiet hairline separator + top-right chart total
+  rule(ctx, x, x + w, y, pal.hair, 0.85, ui.dashedRule ? [3, 3] : null);
+  const topY = y + 14;
+  text(ctx, chart.totalLabel, x + w, topY, {
+    size: 10,
+    weight: 700,
+    family: MONO,
+    color: pal.inkSec,
+    align: "right",
+    spacing: 0.4,
+  });
+
+  const labelPadTop = 16;
+  const axisH = 16;
+  const plotTop = topY + labelPadTop;
+  const plotBottom = y + h - axisH;
+  const plotH = Math.max(54, plotBottom - plotTop);
+
+  // Subtle horizontal reference guidelines (mid + baseline)
+  rule(ctx, x, x + w, plotTop + plotH * 0.5, pal.hair, 0.6, [2, 3]);
+  rule(ctx, x, x + w, plotBottom, pal.rule, 0.85);
+
+  const slotW = w / n;
+  const barW = Math.min(34, Math.max(15, slotW * 0.62));
+  const topCorner = spec.id === "acid" ? 0 : 1.5;
+
+  buckets.forEach((b, i) => {
+    const cx = x + slotW * i + slotW / 2;
+    const bx = cx - barW / 2;
+
+    if (b.isGap) {
+      const gh = Math.min(24, plotH * 0.24);
+      const gy = plotBottom - gh;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(bx, gy, barW, gh);
+      ctx.clip();
+      ctx.fillStyle = pal.track;
+      ctx.fillRect(bx, gy, barW, gh);
+      ctx.strokeStyle = pal.rule;
+      ctx.lineWidth = 1;
+      for (let d = -gh; d < barW + gh; d += 6) {
+        ctx.beginPath();
+        ctx.moveTo(bx + d, gy + gh);
+        ctx.lineTo(bx + d + gh, gy);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = pal.rule;
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([2, 2]);
+      ctx.strokeRect(bx + 0.4, gy + 0.4, barW - 0.8, gh - 0.8);
+      ctx.restore();
+    } else if (b.segments.length > 0) {
+      const laid = layoutStackedSegments(b.segments, plotH);
+      laid.items.forEach(({ seg, bottomOffset, h: segH, drawSep }, si) => {
+        const segBottom = plotBottom - bottomOffset;
+        const segTop = Math.max(plotTop, segBottom - segH);
+        const drawH = Math.max(0.8, segBottom - segTop);
+        ctx.fillStyle = seg.color;
+        if (si === laid.items.length - 1 && topCorner > 0 && drawH >= 2.2) {
+          rrect(ctx, bx, segTop, barW, drawH, topCorner);
+          ctx.fill();
+        } else {
+          ctx.fillRect(bx, segTop, barW, drawH);
+        }
+        if (drawSep) {
+          ctx.fillStyle = pal.paper;
+          ctx.fillRect(bx, segBottom - 0.55, barW, 1.0);
+        }
+      });
+      const barTopY = Math.max(plotTop, plotBottom - laid.totalH);
+      if (b.totalText) {
+        const tx = Math.min(x + w - 16, Math.max(x + 16, cx));
+        text(ctx, b.totalText, tx, Math.max(topY + 11, barTopY - 4.5), {
+          size: n > 10 ? 8.3 : 9,
+          weight: b.isPeak ? 800 : 600,
+          family: MONO,
+          color: b.isPeak ? pal.accent : pal.inkSec,
+          align: "center",
+          maxW: slotW + 4,
+        });
+      }
+    } else if (b.totalText) {
+      text(ctx, b.totalText, cx, plotBottom - 4, {
+        size: 8.2,
+        weight: 500,
+        family: MONO,
+        color: pal.inkMuted,
+        align: "center",
+      });
+    }
+
+    text(ctx, b.label, cx, plotBottom + 13, {
+      size: n > 10 ? 8.8 : 9.3,
+      weight: b.isPeak ? 800 : 500,
+      family: MONO,
+      color: b.isPeak ? pal.accent : pal.inkMuted,
+      align: "center",
+      maxW: slotW + 2,
+    });
+  });
+
+  return y + h;
+}
+
 function paintModels(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
   const spec = getSkinSpec(pal);
   const ui = spec.ui || DEFAULT_SKIN_UI;
@@ -3751,31 +4031,32 @@ function paintModels(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
   const x = PX;
   const G = gapper(f, extra);
   const md = M.models;
-  const dense = md.rows.length > 6;
+  const hasChart = Boolean(md.chart && md.chart.buckets?.length >= 2);
+  const compact = hasChart || md.rows.length > 5;
   let y = secTitle(ctx, pal, md.title, md.sub, x, top, w, f, lite);
-  y += G.g(dense ? 10 : 14);
+  y += G.g(hasChart ? 9 : 14);
   if (md.lead) {
-    const lh = dense ? 70 : 84;
+    const lh = hasChart ? 64 : (compact ? 72 : 84);
     ctx.fillStyle = pal.paperSub;
     rrect(ctx, x, y, w, lh, boxR);
     ctx.fill();
     ctx.strokeStyle = pal.rule;
     ctx.lineWidth = ui.strokeW;
     ctx.stroke();
-    const icBox = dense ? 38 : 44;
-    const icSz = dense ? 28 : 34;
+    const icBox = hasChart ? 36 : (compact ? 38 : 44);
+    const icSz = hasChart ? 25 : (compact ? 28 : 34);
     ctx.fillStyle = pal.paper;
     rrect(ctx, x + 14, y + (lh - icBox) / 2, icBox, icBox, ui.iconBoxR);
     ctx.fill();
     ctx.strokeStyle = pal.hair;
     ctx.stroke();
     drawIcon(ctx, md.lead.provider, x + 14 + (icBox - icSz) / 2, y + (lh - icSz) / 2, icSz, pal);
-    const tx = x + 14 + icBox + 14;
-    text(ctx, md.lead.kicker || md.leadKicker, tx, y + (dense ? 22 : 27), { size: dense ? 11 : 12, weight: 700, family: spec.fonts.meta, italic: ui.metaItalic, color: pal.accent, spacing: 0.8 });
-    text(ctx, md.lead.model, tx, y + (dense ? 43 : 52), { size: dense ? 18.5 : 21, weight: 800, family: MONO, color: pal.ink, maxW: w - 180 });
-    text(ctx, `${md.lead.tokens}${md.lead.turns ? ` · ${md.lead.turns}` : ""}`, tx, y + (dense ? 59 : 70), { size: dense ? 11 : 12, family: MONO, color: pal.inkSec });
-    text(ctx, `${md.lead.sharePct}%`, x + w - 16, y + (dense ? 46 : 55), {
-      size: dense ? 31 : 36,
+    const tx = x + 14 + icBox + 13;
+    text(ctx, md.lead.kicker || md.leadKicker, tx, y + (hasChart ? 20 : compact ? 22 : 27), { size: hasChart ? 10.5 : compact ? 11 : 12, weight: 700, family: spec.fonts.meta, italic: ui.metaItalic, color: pal.accent, spacing: 0.8 });
+    text(ctx, md.lead.model, tx, y + (hasChart ? 39 : compact ? 43 : 52), { size: hasChart ? 17.5 : compact ? 18.5 : 21, weight: 800, family: MONO, color: pal.ink, maxW: w - 172 });
+    text(ctx, `${md.lead.tokens}${md.lead.turns ? ` · ${md.lead.turns}` : ""}`, tx, y + (hasChart ? 54 : compact ? 59 : 70), { size: hasChart ? 10.5 : compact ? 11 : 12, family: MONO, color: pal.inkSec });
+    text(ctx, `${md.lead.sharePct}%`, x + w - 16, y + (hasChart ? 43 : compact ? 46 : 55), {
+      size: hasChart ? 29 : compact ? 31 : 36,
       weight: ui.boldWeight,
       family: spec.fonts.num,
       italic: spec.numItalic,
@@ -3783,28 +4064,43 @@ function paintModels(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
       align: "right",
       spacing: -1.5,
     });
-    y += lh + G.g(dense ? 11 : 16);
+    y += lh + G.g(hasChart ? 10 : compact ? 11 : 16);
   }
   y = labelRule(ctx, pal, md.sectionLabel, x, y, w);
-  y += G.g(dense ? 6 : 8);
-  const rowH = (dense ? 33 : 42) * Math.max(0.84, f);
-  const nameFs = dense ? 12.8 : 14;
-  const statFs = dense ? 11.5 : 12.5;
-  const iconSz = dense ? 14 : 17;
-  const barH = dense ? 4 : 5;
-  const barOffY = dense ? 20 : 24;
+  y += G.g(hasChart ? 5 : 8);
+  const rowH = (hasChart ? 29.5 : compact ? 35 : 42) * Math.max(0.86, f);
+  const nameFs = hasChart ? 12.6 : compact ? 13.2 : 14;
+  const statFs = hasChart ? 11.4 : compact ? 11.8 : 12.5;
+  const iconSz = hasChart ? 14 : compact ? 15 : 17;
+  const barH = hasChart ? 4 : 5;
+  const barOffY = hasChart ? 19 : compact ? 21 : 24;
   md.rows.forEach((r, i) => {
-    const by = y + (dense ? 13 : 15);
-    text(ctx, r.rank, x, by, { size: dense ? 12.5 : 14, weight: 700, family: spec.fonts.num, color: i === 0 ? pal.accent : pal.inkMuted });
-    drawIcon(ctx, r.provider, x + 28, y + (dense ? 1.5 : 1), iconSz, pal);
-    text(ctx, r.model, x + (dense ? 48 : 56), by, { size: nameFs, weight: 700, family: MONO, color: pal.ink, maxW: w - 196 });
+    const by = y + (hasChart ? 12.5 : compact ? 13.5 : 15);
+    text(ctx, r.rank, x, by, { size: hasChart ? 12 : compact ? 12.5 : 14, weight: 700, family: spec.fonts.num, color: i === 0 ? pal.accent : pal.inkMuted });
+    const pipX = x + 26;
+    const pipSz = 6;
+    ctx.fillStyle = r.color;
+    if (spec.id === "acid") {
+      ctx.fillRect(pipX, y + (hasChart ? 5.5 : 6.5), pipSz, pipSz);
+    } else {
+      rrect(ctx, pipX, y + (hasChart ? 5.5 : 6.5), pipSz, pipSz, 1.5);
+      ctx.fill();
+    }
+    const icX = pipX + pipSz + 6;
+    if (r.isOther) {
+      text(ctx, r.model, icX, by, { size: nameFs, weight: 600, family: MONO, color: pal.inkSec, maxW: w - 186 });
+    } else {
+      drawIcon(ctx, r.provider, icX, y + (hasChart ? 1.5 : 1), iconSz, pal);
+      text(ctx, r.model, icX + iconSz + 6, by, { size: nameFs, weight: 700, family: MONO, color: pal.ink, maxW: w - 208 });
+    }
     text(ctx, `${r.tokens} · ${r.sharePct}%`, x + w, by, { size: statFs, weight: 700, family: MONO, color: i === 0 ? pal.accent : pal.inkSec, align: "right" });
-    drawSkinBar(ctx, pal, x + 28, y + barOffY, w - 28, barH, r.w, i === 0 ? pal.accent : r.color, { isLead: i === 0 });
+    drawSkinBar(ctx, pal, pipX, y + barOffY, w - (pipX - x), barH, r.w, r.color, { isLead: i === 0, keepColor: true });
     y += rowH;
   });
-  if (md.moreText) {
-    text(ctx, md.moreText, x, y + 6, { size: 11.5, family: MONO, color: pal.inkMuted });
-    y += 12;
+  if (hasChart) {
+    y += G.g(8);
+    const chartH = Math.round(158 * Math.max(0.9, f));
+    y = drawModelsStackedChart(ctx, pal, spec, md.chart, x, y, w, chartH);
   }
   return { bottom: y, gaps: G.n };
 }
@@ -6760,14 +7056,19 @@ function paintLongReceipt(ctx, pal, M, { dry = false } = {}) {
   // 5. Models Itemized
   if (M.models.rows.length) {
     drawSecHead(M.isEn ? `TOP MODELS (${M.models.count})` : `${M.models.title} (${M.models.count})`);
-    M.models.rows.slice(0, 5).forEach((m, i) => {
+    M.models.rows.slice(0, 6).forEach((m, i) => {
       if (!dry) {
-        drawIcon(ctx, m.provider, x, y + 2, 13, pal);
+        if (m.isOther) {
+          ctx.fillStyle = m.color || pal.inkMuted;
+          ctx.fillRect(x + 2, y + 5, 8, 8);
+        } else {
+          drawIcon(ctx, m.provider, x, y + 2, 13, pal);
+        }
         const nw = text(ctx, m.model, x + 18, y + 12.5, {
           size: 11,
           weight: i === 0 ? 800 : 600,
           family: MONO,
-          color: pal.ink,
+          color: m.isOther ? pal.inkSec : pal.ink,
           maxW: w * 0.58,
         });
         const val = `${m.tokens !== "—" ? `${m.tokens} · ` : ""}${m.sharePct}%`;

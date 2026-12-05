@@ -2928,3 +2928,383 @@ test("Native English storefront polish regressions: video caption tokens/prompts
   assert.ok(skillMd.includes("tool's perspective"), "SKILL.md must enforce tool-perspective letterSign role tags");
   assert.ok(skillMd.includes("swap the Card 09 anchor"), "SKILL.md must instruct Mode D to swap Card 09 anchor event when available");
 });
+
+test("Card 05 unified Top 5 (+ Other) stacked monthly bar chart, Claude stats-cache isolation, cross-year buckets, and 5-skin Canvas export", async () => {
+  const { SKIN_IDS, SKIN_MODEL_PALETTES, buildViewModel, fmtBarCompact, layoutStackedSegments, renderCardToCanvas, renderLongReceiptCanvas } = await import("../src/web/export.js");
+  await import("../src/web/themes-art.js");
+  const { resolveTimeRange } = await import("../src/adapters/utils.mjs");
+  const { aggregateResults, stripSummaryForDisk } = await import("../src/aggregate.mjs");
+  const { rollupTokenRecords } = await import("../src/packet.mjs");
+  const { buildDemoBundle } = await import("../src/demo.mjs");
+
+  // 1. Demo bundle consistency: Top 5 + Other (6 rows), 1:1 color sync across all 5 skins, every month has totalText + chart totalLabel
+  const demo = buildDemoBundle();
+  assert.ok(demo.summary.rhythm.modelTimeline, "Demo summary must expose rhythm.modelTimeline");
+  const diskDemo = stripSummaryForDisk(demo.summary);
+  assert.deepEqual(diskDemo.rhythm.modelTimeline, demo.summary.rhythm.modelTimeline, "stripSummaryForDisk must keep rhythm.modelTimeline");
+  assert.deepEqual(diskDemo.modelsOther, demo.summary.modelsOther, "stripSummaryForDisk must keep modelsOther");
+
+  for (const theme of SKIN_IDS) {
+    for (const lang of ["zh", "en"]) {
+      const vm = buildViewModel({ summary: demo.summary, narrative: demo.narrative, lang, theme });
+      assert.equal(vm.models.rows.length, 6, `Demo ${theme}/${lang} must unify to 5 models + 1 Other row`);
+      assert.equal(vm.models.rows[5].isOther, true, "6th row must be Other summary row");
+      assert.equal(vm.models.rows[5].color, SKIN_MODEL_PALETTES[theme].other);
+      for (let i = 0; i < 5; i++) {
+        assert.equal(vm.models.rows[i].color, SKIN_MODEL_PALETTES[theme].slots[i], `Row ${i} must match skin slot ${i}`);
+      }
+      assert.ok(vm.models.chart && vm.models.chart.buckets.length === 11, "Demo chart must have 11 monthly buckets");
+      assert.ok(vm.models.chart.totalLabel.includes("96.4M"), `Chart total label must include 96.4M, got ${vm.models.chart.totalLabel}`);
+      for (const b of vm.models.chart.buckets) {
+        assert.ok(b.totalText && b.totalText.length > 0, `Every month bucket (${b.label}) must expose its monthly token label`);
+        for (const seg of b.segments) {
+          const expectedColor = seg.slot < 5 ? SKIN_MODEL_PALETTES[theme].slots[seg.slot] : SKIN_MODEL_PALETTES[theme].other;
+          assert.equal(seg.color, expectedColor, `Segment slot ${seg.slot} must match top row color 1:1`);
+        }
+      }
+    }
+  }
+
+  // 2. Cross-year (--all) buckets use explicit YYYY-MM (never fold same month across years) & <= 5 models emit no Other row
+  const crossYearSummary = aggregateResults(
+    [
+      {
+        harness: "codex",
+        detected: true,
+        sessions: [
+          { id: "c1", harness: "codex", startedAt: Date.parse("2025-11-10T10:00:00Z"), userTurns: 5, assistantTurns: 5, toolCalls: 2, hasTokenData: true, models: { "gpt-5": 5 } },
+          { id: "c2", harness: "codex", startedAt: Date.parse("2026-01-12T10:00:00Z"), userTurns: 5, assistantTurns: 5, toolCalls: 2, hasTokenData: true, models: { "gpt-5.4": 5 } },
+          { id: "c3", harness: "codex", startedAt: Date.parse("2026-11-15T10:00:00Z"), userTurns: 5, assistantTurns: 5, toolCalls: 2, hasTokenData: true, models: { "gpt-5.4": 5 } },
+        ],
+        events: [
+          { ts: Date.parse("2025-11-10T10:00:00Z"), harness: "codex", role: "user", sessionId: "c1" },
+          { ts: Date.parse("2026-01-12T10:00:00Z"), harness: "codex", role: "user", sessionId: "c2" },
+          { ts: Date.parse("2026-11-15T10:00:00Z"), harness: "codex", role: "user", sessionId: "c3" },
+        ],
+        tokenRecords: [
+          { harness: "codex", model: "gpt-5", date: "2025-11-10", inputTokens: 1_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 200_000 },
+          { harness: "codex", model: "gpt-5.4", date: "2026-01-12", inputTokens: 2_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 500_000 },
+          { harness: "codex", model: "gpt-5.4", date: "2026-11-15", inputTokens: 3_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 600_000 },
+        ],
+      },
+    ],
+    { timeRange: resolveTimeRange({ all: true }) }
+  );
+  const cyTl = crossYearSummary.rhythm.modelTimeline;
+  assert.ok(cyTl && cyTl.granularity === "month");
+  assert.ok(cyTl.buckets.length <= 12, "Multi-year timeline must cap at latest 12 months");
+  assert.equal(cyTl.buckets.some((b) => b.key === "2026-11" && b.totalTokens === 3_600_000), true, "2026-11 must not fold 2025-11 tokens");
+  assert.equal(crossYearSummary.modelsOther, undefined, "<= 5 models must not emit modelsOther");
+  const vmCross = buildViewModel({ summary: crossYearSummary, lang: "zh", theme: "receipt" });
+  assert.equal(vmCross.models.rows.length, 2);
+  assert.equal(vmCross.models.rows.some((r) => r.isOther), false);
+
+  // 3. Short 30-day rolling window automatically switches to weekly granularity
+  const shortSummary = aggregateResults(
+    [
+      {
+        harness: "claude",
+        detected: true,
+        sessions: [
+          { id: "w1", harness: "claude", startedAt: Date.parse("2026-11-04T10:00:00Z"), userTurns: 4, assistantTurns: 4, toolCalls: 2, hasTokenData: true, models: { "claude-opus-5-5": 4 } },
+          { id: "w2", harness: "claude", startedAt: Date.parse("2026-11-18T10:00:00Z"), userTurns: 4, assistantTurns: 4, toolCalls: 2, hasTokenData: true, models: { "gpt-5.4": 4 } },
+        ],
+        events: [
+          { ts: Date.parse("2026-11-04T10:00:00Z"), harness: "claude", role: "user", sessionId: "w1" },
+          { ts: Date.parse("2026-11-18T10:00:00Z"), harness: "claude", role: "user", sessionId: "w2" },
+        ],
+        tokenRecords: [
+          { harness: "claude", model: "claude-opus-5-5", date: "2026-11-04", inputTokens: 1_200_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 300_000 },
+          { harness: "claude", model: "gpt-5.4", date: "2026-11-18", inputTokens: 2_500_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 500_000 },
+        ],
+      },
+    ],
+    { timeRange: resolveTimeRange({ days: 30, nowMs: Date.parse("2026-11-30T12:00:00Z") }) }
+  );
+  assert.equal(shortSummary.rhythm.modelTimeline?.granularity, "week", "30-day window must use weekly buckets");
+  assert.ok(shortSummary.rhythm.modelTimeline.buckets.length >= 3);
+
+  // 4. Claude stats-cache fallback (both new cumulativeFallback and legacy packet signature) never fabricates peakTokenDay or timeline spike, while keeping total tokens
+  const legacySnapshotSummary = aggregateResults(
+    [
+      {
+        harness: "claude",
+        detected: true,
+        sessions: [
+          { id: "hist-1", harness: "claude", startedAt: Date.parse("2026-03-10T10:00:00Z"), userTurns: 12, assistantTurns: 0, toolCalls: 0, hasTokenData: false, models: {} },
+        ],
+        events: [
+          { ts: Date.parse("2026-03-10T10:00:00Z"), harness: "claude", role: "user", sessionId: "hist-1" },
+        ],
+        tokenRecords: [
+          { harness: "claude", model: "claude-opus-5-5", date: "2026-11-29", inputTokens: 50_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 10_000_000 },
+        ],
+      },
+    ],
+    { year: "2026" }
+  );
+  assert.equal(legacySnapshotSummary.tokens.billableNewTokens, 60_000_000, "Total tokens from stats-cache snapshot must still be preserved");
+  assert.equal(legacySnapshotSummary.rhythm.peakTokenDay, null, "Cumulative stats-cache snapshot must never fabricate peakTokenDay");
+  assert.equal(legacySnapshotSummary.rhythm.modelTimeline, undefined, "Cumulative stats-cache snapshot must never fabricate modelTimeline");
+
+  // 5. Claude 30-day pruned earlier months emit ONE compact leading gap bucket (01–09) before detailed Oct–Nov bars
+  const prunedGapSummary = aggregateResults(
+    [
+      {
+        harness: "claude",
+        detected: true,
+        sessions: [
+          { id: "h-jan", harness: "claude", startedAt: Date.parse("2026-01-15T10:00:00Z"), userTurns: 8, assistantTurns: 0, toolCalls: 0, hasTokenData: false, models: {} },
+          { id: "h-sep", harness: "claude", startedAt: Date.parse("2026-09-10T10:00:00Z"), userTurns: 8, assistantTurns: 0, toolCalls: 0, hasTokenData: false, models: {} },
+          { id: "p-oct", harness: "claude", startedAt: Date.parse("2026-10-12T10:00:00Z"), userTurns: 10, assistantTurns: 10, toolCalls: 4, hasTokenData: true, models: { "claude-sonnet-5": 10 } },
+          { id: "p-nov", harness: "claude", startedAt: Date.parse("2026-11-12T10:00:00Z"), userTurns: 12, assistantTurns: 12, toolCalls: 5, hasTokenData: true, models: { "claude-opus-5-5": 12 } },
+        ],
+        events: [
+          { ts: Date.parse("2026-01-15T10:00:00Z"), harness: "claude", role: "user", sessionId: "h-jan" },
+          { ts: Date.parse("2026-09-10T10:00:00Z"), harness: "claude", role: "user", sessionId: "h-sep" },
+          { ts: Date.parse("2026-10-12T10:00:00Z"), harness: "claude", role: "user", sessionId: "p-oct" },
+          { ts: Date.parse("2026-11-12T10:00:00Z"), harness: "claude", role: "user", sessionId: "p-nov" },
+        ],
+        tokenRecords: [
+          { harness: "claude", model: "claude-sonnet-5", date: "2026-10-12", inputTokens: 3_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 500_000 },
+          { harness: "claude", model: "claude-opus-5-5", date: "2026-11-12", inputTokens: 6_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 1_000_000 },
+        ],
+      },
+    ],
+    { year: "2026" }
+  );
+  const gapTl = prunedGapSummary.rhythm.modelTimeline;
+  assert.ok(gapTl && gapTl.buckets.length === 3, "Pruned Jan-Sep + logged Oct-Nov must collapse into 1 gap + 2 real buckets");
+  assert.equal(gapTl.buckets[0].isGap, true);
+  assert.equal(gapTl.buckets[0].label, "01–09");
+
+  // 6. Deterministic peakTokenDay tie-break (order-independent: later date wins)
+  const recA = { harness: "codex", model: "gpt-5.4", date: "2026-05-01", inputTokens: 1_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+  const recB = { harness: "codex", model: "gpt-5.4", date: "2026-08-01", inputTokens: 1_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+  const tie1 = aggregateResults([{ harness: "codex", detected: true, sessions: [], events: [], tokenRecords: [recA, recB] }], { year: "2026" });
+  const tie2 = aggregateResults([{ harness: "codex", detected: true, sessions: [], events: [], tokenRecords: [recB, recA] }], { year: "2026" });
+  assert.equal(tie1.rhythm.peakTokenDay.date, "2026-08-01");
+  assert.equal(tie2.rhythm.peakTokenDay.date, "2026-08-01");
+
+  // 7. Canvas 2D Card 05 & Long Receipt render cleanly across all 5 skins × ZH/EN and paint every month's token label + chart total
+  const prevDoc = globalThis.document;
+  const prevPath2D = globalThis.Path2D;
+  const makeMockCanvas = () => {
+    const drawnTexts = [];
+    const ctx = {
+      font: "14px sans-serif",
+      fillStyle: "#000",
+      strokeStyle: "#000",
+      lineWidth: 1,
+      globalAlpha: 1,
+      globalCompositeOperation: "source-over",
+      textAlign: "left",
+      textBaseline: "alphabetic",
+      save() {},
+      restore() {},
+      scale() {},
+      translate() {},
+      rotate() {},
+      transform() {},
+      setTransform() {},
+      clip() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      arcTo() {},
+      ellipse() {},
+      quadraticCurveTo() {},
+      bezierCurveTo() {},
+      rect() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      fillRect() {},
+      strokeRect() {},
+      clearRect() {},
+      setLineDash() {},
+      drawImage() {},
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(1, w) * Math.max(1, h) * 4), width: w, height: h }),
+      putImageData() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createPattern: () => ({}),
+      getTransform: () => ({ a: 1, b: 0 }),
+      measureText(str) {
+        const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+        const sz = m ? Number(m[1]) : 14;
+        return { width: Array.from(String(str || "")).length * sz * 0.62 };
+      },
+      fillText(str) {
+        drawnTexts.push(String(str));
+      },
+      strokeText() {},
+    };
+    return {
+      width: 0,
+      height: 0,
+      _drawnTexts: drawnTexts,
+      getContext: () => ctx,
+    };
+  };
+  globalThis.Path2D = class MockPath2D {};
+  globalThis.document = { createElement: () => makeMockCanvas() };
+  try {
+    for (const theme of SKIN_IDS) {
+      for (const lang of ["zh", "en"]) {
+        const stateObj = { summary: demo.summary, narrative: demo.narrative, localLabels: demo.localLabels, lang, tone: "fieldnotes", theme };
+        const cModels = renderCardToCanvas("models", stateObj);
+        const joinedCompact = cModels._drawnTexts.join("");
+        const joined = cModels._drawnTexts.join(" | ");
+        assert.ok(joinedCompact.includes("96.4M"), `Canvas Card 05 (${theme}/${lang}) must draw chart total 96.4M`);
+        assert.ok(joined.includes("4.8M") && joined.includes("13.4M") && joined.includes("6.7M"), `Canvas Card 05 (${theme}/${lang}) must draw monthly token counts for every month, not just peak`);
+        const cLong = renderLongReceiptCanvas(stateObj);
+        assert.ok(cLong._drawnTexts.length > 0, `Long receipt (${theme}/${lang}) must render cleanly with Other row`);
+      }
+    }
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.Path2D = prevPath2D;
+  }
+
+  // 8. Stacked bar height proportionality (zero peak overflow, zero short-bar inflation) & fmtBarCompact boundaries
+  const peakLaid = layoutStackedSegments(
+    [
+      { ratio: 7.0 / 13.4, color: "#1" },
+      { ratio: 4.9 / 13.4, color: "#2" },
+      { ratio: 0.5 / 13.4, color: "#3" },
+      { ratio: 0.7 / 13.4, color: "#4" },
+      { ratio: 0.2 / 13.4, color: "#5" },
+      { ratio: 0.1 / 13.4, color: "#6" },
+    ],
+    112
+  );
+  assert.ok(Math.abs(peakLaid.totalH - 112) < 0.01, "Peak bar must land exactly at plotH without overflow");
+  const peakSegSum = peakLaid.items.reduce((acc, it) => acc + it.h, 0);
+  assert.ok(Math.abs(peakSegSum - peakLaid.totalH) < 0.01, "Sum of peak segments must equal totalH exactly");
+  assert.ok(peakLaid.items[5].h >= 1.49, "Tiny sliver in peak bar remains visible without overflowing plotH");
+
+  const shortLaid = layoutStackedSegments(
+    [
+      { ratio: 0.01, color: "#1" },
+      { ratio: 0.01, color: "#2" },
+      { ratio: 0.01, color: "#3" },
+      { ratio: 0.01, color: "#4" },
+      { ratio: 0.005, color: "#5" },
+      { ratio: 0.005, color: "#6" },
+    ],
+    112
+  );
+  assert.ok(Math.abs(shortLaid.totalH - 5.6) < 0.01, "Small 5% bar must stay strictly proportional (never 6x inflated)");
+
+  assert.equal(fmtBarCompact(999_600), "1.0M");
+  assert.equal(fmtBarCompact(99_960_000), "100M");
+  assert.equal(fmtBarCompact(9_960), "10K");
+
+  // 9. Packet rollupTokenRecords preserves cumulativeFallback; multi-date merged legacy Claude snapshots stay isolated
+  const rolledFallback = rollupTokenRecords([
+    { harness: "claude", model: "claude-opus-5-5", date: "", cumulativeFallback: true, inputTokens: 1_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 200_000 },
+  ]);
+  assert.equal(rolledFallback.length, 1);
+  assert.equal(rolledFallback[0].cumulativeFallback, true);
+  assert.equal(rolledFallback[0].date, "");
+
+  const mergedLegacyClaude = aggregateResults(
+    [
+      {
+        harness: "claude",
+        detected: true,
+        sessions: [
+          { id: "h-a", harness: "claude", startedAt: Date.parse("2026-03-10T10:00:00Z"), userTurns: 5, assistantTurns: 0, toolCalls: 0, hasTokenData: false, models: {} },
+          { id: "h-b", harness: "claude", startedAt: Date.parse("2026-07-10T10:00:00Z"), userTurns: 5, assistantTurns: 0, toolCalls: 0, hasTokenData: false, models: {} },
+        ],
+        events: [
+          { ts: Date.parse("2026-03-10T10:00:00Z"), harness: "claude", role: "user", sessionId: "h-a" },
+          { ts: Date.parse("2026-07-10T10:00:00Z"), harness: "claude", role: "user", sessionId: "h-b" },
+        ],
+        tokenRecords: [
+          { harness: "claude", model: "claude-opus-5-5", date: "2026-05-01", inputTokens: 10_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 1_000_000 },
+          { harness: "claude", model: "claude-opus-5-5", date: "2026-08-01", inputTokens: 12_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 1_000_000 },
+        ],
+      },
+    ],
+    { year: "2026" }
+  );
+  assert.equal(mergedLegacyClaude.rhythm.peakTokenDay, null, "Merged legacy Claude snapshots across 2 dates must stay isolated from peakTokenDay");
+  assert.equal(mergedLegacyClaude.rhythm.modelTimeline, undefined, "Merged legacy Claude snapshots must not fabricate modelTimeline");
+
+  // 10. >12 months truncation & undated fallback expose honest chart total labels; custom <=45d range uses weekly buckets
+  const longSpanRecords = [];
+  for (let i = 0; i < 14; i++) {
+    const y = i < 3 ? 2025 : 2026;
+    const m = i < 3 ? 10 + i : i - 2;
+    longSpanRecords.push({
+      harness: "codex",
+      model: "gpt-5.4",
+      date: `${y}-${String(m).padStart(2, "0")}-10`,
+      inputTokens: 1_000_000,
+      cacheWriteTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 0,
+    });
+  }
+  const longSpanSummary = aggregateResults(
+    [{ harness: "codex", detected: true, sessions: [], events: [], tokenRecords: longSpanRecords }],
+    { timeRange: resolveTimeRange({ year: "all" }) }
+  );
+  assert.equal(longSpanSummary.rhythm.modelTimeline.truncated, true);
+  assert.equal(longSpanSummary.rhythm.modelTimeline.buckets.length, 12);
+  const longSpanVmZh = buildViewModel({ summary: longSpanSummary, narrative: demo.narrative, lang: "zh", theme: "receipt" });
+  const longSpanVmEn = buildViewModel({ summary: longSpanSummary, narrative: demo.narrative, lang: "en", theme: "receipt" });
+  assert.ok(longSpanVmZh.models.chart.totalLabel.startsWith("近12月 "), `Truncated ZH chart total must indicate 近12月, got ${longSpanVmZh.models.chart.totalLabel}`);
+  assert.ok(longSpanVmEn.models.chart.totalLabel.startsWith("LAST 12M "), `Truncated EN chart total must indicate LAST 12M, got ${longSpanVmEn.models.chart.totalLabel}`);
+
+  const customRangeSummary = aggregateResults(
+    [
+      {
+        harness: "codex",
+        detected: true,
+        sessions: [],
+        events: [],
+        tokenRecords: [
+          { harness: "codex", model: "gpt-5.4", date: "2026-10-22", inputTokens: 1_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 },
+          { harness: "codex", model: "gpt-5.4", date: "2026-11-12", inputTokens: 2_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 },
+        ],
+      },
+    ],
+    { timeRange: resolveTimeRange({ from: "2026-10-20", to: "2026-11-18" }) }
+  );
+  assert.equal(customRangeSummary.rhythm.modelTimeline.granularity, "week", "Custom <=45d --from/--to range should use weekly buckets");
+
+  const mixedUndatedSummary = aggregateResults(
+    [
+      {
+        harness: "claude",
+        detected: true,
+        sessions: [],
+        events: [],
+        tokenRecords: [
+          { harness: "claude", model: "claude-opus-5-5", date: "", cumulativeFallback: true, inputTokens: 50_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 },
+        ],
+      },
+      {
+        harness: "codex",
+        detected: true,
+        sessions: [],
+        events: [],
+        tokenRecords: [
+          { harness: "codex", model: "gpt-5.4", date: "2026-09-10", inputTokens: 5_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 },
+          { harness: "codex", model: "gpt-5.4", date: "2026-10-10", inputTokens: 6_000_000, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 },
+        ],
+      },
+    ],
+    { year: "2026" }
+  );
+  assert.equal(mixedUndatedSummary.rhythm.modelTimeline.hasUndatedTokens, true);
+  const mixedVmZh = buildViewModel({ summary: mixedUndatedSummary, narrative: demo.narrative, lang: "zh", theme: "receipt" });
+  const mixedVmEn = buildViewModel({ summary: mixedUndatedSummary, narrative: demo.narrative, lang: "en", theme: "receipt" });
+  assert.ok(mixedVmZh.models.chart.totalLabel.startsWith("明细 "), `Mixed undated ZH label should clarify 明细, got ${mixedVmZh.models.chart.totalLabel}`);
+  assert.ok(mixedVmEn.models.chart.totalLabel.startsWith("DATED "), `Mixed undated EN label should clarify DATED, got ${mixedVmEn.models.chart.totalLabel}`);
+});

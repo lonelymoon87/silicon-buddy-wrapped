@@ -160,6 +160,216 @@ export function classifyExternalTool(rawName) {
   return { name: raw, kind: "third_party" };
 }
 
+function toWeekStartKey(dateKey) {
+  const ms = Date.parse(`${dateKey}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return null;
+  const d = new Date(ms);
+  const dow = d.getUTCDay();
+  const offset = dow === 0 ? -6 : 1 - dow;
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+
+function enumerateMonths(startYm, endYm) {
+  const out = [];
+  let y = Number(startYm.slice(0, 4));
+  let m = Number(startYm.slice(5, 7));
+  const endY = Number(endYm.slice(0, 4));
+  const endM = Number(endYm.slice(5, 7));
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(endY) || !Number.isFinite(endM)) return out;
+  let guard = 0;
+  while ((y < endY || (y === endY && m <= endM)) && guard < 240) {
+    out.push(`${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    guard += 1;
+  }
+  return out;
+}
+
+function enumerateWeeks(startMonday, endMonday) {
+  const out = [];
+  let cur = Date.parse(`${startMonday}T00:00:00Z`);
+  const end = Date.parse(`${endMonday}T00:00:00Z`);
+  if (!Number.isFinite(cur) || !Number.isFinite(end)) return out;
+  let guard = 0;
+  while (cur <= end && guard < 120) {
+    out.push(new Date(cur).toISOString().slice(0, 10));
+    cur += 7 * 86_400_000;
+    guard += 1;
+  }
+  return out;
+}
+
+/**
+ * Computes explicit-date monthly (or weekly for short windows) stacked model token series
+ * strictly from verified dated tokenRecords, aligned 1:1 with Top 5 models + Other.
+ */
+function computeModelTimeline({ datedTokenRecords, sortedModelsRaw, activeDaySet, period }) {
+  if (!Array.isArray(datedTokenRecords) || datedTokenRecords.length === 0) return null;
+
+  const MAX_SERIES = 5;
+  const top5Raw = sortedModelsRaw.slice(0, MAX_SERIES);
+  if (top5Raw.length === 0) return null;
+
+  const totalModelTokens = sortedModelsRaw.reduce((acc, m) => acc + (Number(m.billableNewTokens) || 0), 0);
+  const slotByModel = new Map(top5Raw.map((m, idx) => [m.model, idx]));
+  const otherModels = sortedModelsRaw.slice(MAX_SERIES);
+  const otherModelCount = otherModels.length;
+  const otherBillableNewTokens = otherModels.reduce((acc, m) => acc + (Number(m.billableNewTokens) || 0), 0);
+  const otherTurns = otherModels.reduce((acc, m) => acc + (Number(m.turns) || 0), 0);
+  const hasOther = otherModelCount > 0;
+  const slotCount = top5Raw.length + (hasOther ? 1 : 0);
+
+  const tokenDates = [...new Set(datedTokenRecords.map((r) => r.date))].sort();
+  if (tokenDates.length === 0) return null;
+  const tokenMonths = [...new Set(tokenDates.map((d) => d.slice(0, 7)))].sort();
+  const tokenSpanDays =
+    Math.max(1, Math.round((Date.parse(`${tokenDates[tokenDates.length - 1]}T00:00:00Z`) - Date.parse(`${tokenDates[0]}T00:00:00Z`)) / 86_400_000) + 1);
+
+  const periodSpanDays =
+    period?.days ||
+    (period?.fromDate && period?.toDate
+      ? Math.max(
+          1,
+          Math.round(
+            (Date.parse(`${period.toDate}T00:00:00Z`) - Date.parse(`${period.fromDate}T00:00:00Z`)) / 86_400_000
+          ) + 1
+        )
+      : null);
+
+  const useWeeks =
+    (periodSpanDays != null && periodSpanDays <= 45) ||
+    (tokenMonths.length === 1 && tokenSpanDays >= 8);
+
+  const bucketTotalsMap = new Map();
+  for (const r of datedTokenRecords) {
+    const bKey = useWeeks ? toWeekStartKey(r.date) : r.date.slice(0, 7);
+    if (!bKey) continue;
+    const slot = slotByModel.has(r.model) ? slotByModel.get(r.model) : (hasOther ? top5Raw.length : -1);
+    if (slot < 0) continue;
+    let acc = bucketTotalsMap.get(bKey);
+    if (!acc) {
+      acc = { totalTokens: 0, bySlot: new Array(slotCount).fill(0) };
+      bucketTotalsMap.set(bKey, acc);
+    }
+    acc.totalTokens += r.billableNew;
+    acc.bySlot[slot] += r.billableNew;
+  }
+
+  let keys = [];
+  if (useWeeks) {
+    const firstWk = toWeekStartKey(tokenDates[0]);
+    const lastWk = toWeekStartKey(tokenDates[tokenDates.length - 1]);
+    keys = enumerateWeeks(firstWk, lastWk);
+  } else {
+    keys = enumerateMonths(tokenMonths[0], tokenMonths[tokenMonths.length - 1]);
+  }
+  const truncated = keys.length > 12;
+  if (truncated) keys = keys.slice(-12);
+
+  if (keys.length < 2) return null;
+
+  const multiYear = !useWeeks && new Set(keys.map((k) => k.slice(0, 4))).size > 1;
+  const buckets = keys.map((key) => {
+    const acc = bucketTotalsMap.get(key);
+    const label = useWeeks
+      ? `${key.slice(5, 7)}.${key.slice(8, 10)}`
+      : multiYear
+        ? `${key.slice(2, 4)}.${key.slice(5, 7)}`
+        : key.slice(5, 7);
+    return {
+      key,
+      label,
+      totalTokens: acc ? acc.totalTokens : 0,
+      bySlot: acc ? [...acc.bySlot] : new Array(slotCount).fill(0),
+      isGap: false,
+    };
+  });
+
+  // Prepend ONE compact gap bucket if earlier months have recorded activity but zero token logs (e.g. Claude 30d pruning)
+  if (!useWeeks && buckets.length < 12 && activeDaySet && activeDaySet.size > 0) {
+    const firstTokYm = keys[0];
+    const earlierActiveMonths = [...new Set([...activeDaySet].map((d) => d.slice(0, 7)).filter((ym) => ym < firstTokYm))].sort();
+    if (earlierActiveMonths.length > 0) {
+      const firstGap = earlierActiveMonths[0];
+      const lastGap = earlierActiveMonths[earlierActiveMonths.length - 1];
+      let gapLabel;
+      if (firstGap === lastGap) {
+        gapLabel = multiYear || firstGap.slice(0, 4) !== firstTokYm.slice(0, 4)
+          ? `${firstGap.slice(2, 4)}.${firstGap.slice(5, 7)}`
+          : firstGap.slice(5, 7);
+      } else if (firstGap.slice(0, 4) === lastGap.slice(0, 4) && firstGap.slice(0, 4) === firstTokYm.slice(0, 4)) {
+        gapLabel = `${firstGap.slice(5, 7)}–${lastGap.slice(5, 7)}`;
+      } else {
+        gapLabel = `${firstGap.slice(2, 4)}.${firstGap.slice(5, 7)}–${lastGap.slice(5, 7)}`;
+      }
+      buckets.unshift({
+        key: `gap:${firstGap}..${lastGap}`,
+        label: gapLabel,
+        totalTokens: 0,
+        bySlot: new Array(slotCount).fill(0),
+        isGap: true,
+      });
+    }
+  }
+
+  let totalTokens = 0;
+  let peakBucketIndex = -1;
+  let peakVal = 0;
+  for (let i = 0; i < buckets.length; i++) {
+    const b = buckets[i];
+    if (b.isGap) continue;
+    totalTokens += b.totalTokens;
+    if (b.totalTokens > 0 && (peakBucketIndex < 0 || b.totalTokens >= peakVal)) {
+      peakVal = b.totalTokens;
+      peakBucketIndex = i;
+    }
+  }
+
+  if (totalTokens <= 0) return null;
+
+  const series = top5Raw.map((m, idx) => {
+    const billable = Number(m.billableNewTokens) || 0;
+    const sharePct =
+      totalModelTokens > 0
+        ? (billable > 0 ? Math.max(1, Math.round((billable / totalModelTokens) * 100)) : 0)
+        : 0;
+    return {
+      model: m.model,
+      provider: detectModelProvider(m.model),
+      billableNewTokens: billable,
+      sharePct,
+      slot: idx,
+    };
+  });
+
+  const otherSharePct =
+    totalModelTokens > 0 && otherBillableNewTokens > 0
+      ? Math.max(1, Math.round((otherBillableNewTokens / totalModelTokens) * 100))
+      : 0;
+
+  const hasUndatedTokens = !truncated && totalModelTokens > totalTokens;
+
+  return {
+    granularity: useWeeks ? "week" : "month",
+    series,
+    hasOther,
+    otherModelCount,
+    otherBillableNewTokens,
+    otherTurns,
+    otherSharePct,
+    totalTokens,
+    ...(truncated ? { truncated: true } : {}),
+    ...(hasUndatedTokens ? { hasUndatedTokens: true } : {}),
+    peakBucketIndex,
+    buckets,
+  };
+}
+
 function computeNotableDays(summary) {
   const zh = [];
   const en = [];
@@ -908,7 +1118,20 @@ export function aggregateResults(
     if (res.warnings?.length) warnings.push(...res.warnings);
     allSessions.push(...(res.sessions || []));
     allEvents.push(...(res.events || []));
-    allTokenRecords.push(...(res.tokenRecords || []));
+    const resSessions = res.sessions || [];
+    const resTokenRecs = res.tokenRecords || [];
+    const isLegacyClaudeSnapshot =
+      res.harness === "claude" &&
+      resTokenRecs.length > 0 &&
+      ((resSessions.length > 0 && resSessions.every((s) => s && s.hasTokenData === false)) ||
+        (resSessions.length === 0 && new Set(resTokenRecs.map((r) => r?.date || "")).size === 1));
+    for (const tr of resTokenRecs) {
+      allTokenRecords.push(
+        isLegacyClaudeSnapshot || tr?.cumulativeFallback
+          ? { ...tr, date: "", cumulativeFallback: true }
+          : tr
+      );
+    }
 
     if (res.mood) {
       combinedMood.politeCount += res.mood.politeCount || 0;
@@ -1064,6 +1287,8 @@ export function aggregateResults(
   const modelStatsMap = new Map();
   const monthlyTokenMap = new Array(12).fill(0);
   const dayTokenMap = new Map();
+  const datedTokenRecords = [];
+  let datedBillableNewTokens = 0;
 
   for (const r of allTokenRecords) {
     const inp = Math.max(0, Number(r.inputTokens || 0));
@@ -1119,11 +1344,13 @@ export function aggregateResults(
     ms.billableNewTokens += billableNew;
     ms.apiEquivalentUSD += cost.apiEquivalentUSD;
 
-    if (r.date && /^\d{4}-\d{2}/.test(r.date)) {
+    if (!r.cumulativeFallback && r.date && /^\d{4}-\d{2}/.test(r.date)) {
       const mIdx = Number(r.date.slice(5, 7)) - 1;
       if (mIdx >= 0 && mIdx < 12) monthlyTokenMap[mIdx] += billableNew;
       if (/^\d{4}-\d{2}-\d{2}$/.test(r.date) && billableNew > 0) {
         dayTokenMap.set(r.date, (dayTokenMap.get(r.date) || 0) + billableNew);
+        datedBillableNewTokens += billableNew;
+        datedTokenRecords.push({ model: mKey, date: r.date, billableNew });
       }
     }
   }
@@ -1164,6 +1391,25 @@ export function aggregateResults(
       apiEquivalentUSD: Number.isFinite(m.apiEquivalentUSD) ? +m.apiEquivalentUSD.toFixed(2) : 0,
     };
   });
+
+  const modelsOtherRaw = sortedModelsRaw.slice(5);
+  const modelsOther =
+    modelsOtherRaw.length > 0
+      ? (() => {
+          const billable = modelsOtherRaw.reduce((acc, m) => acc + (Number(m.billableNewTokens) || 0), 0);
+          const turns = modelsOtherRaw.reduce((acc, m) => acc + (Number(m.turns) || 0), 0);
+          const rawPct =
+            totalModelTokens > 0
+              ? (billable > 0 ? Math.max(1, Math.round((billable / totalModelTokens) * 100)) : 0)
+              : (turns > 0 ? Math.max(1, Math.round((turns / totalModelTurns) * 100)) : 0);
+          return {
+            count: modelsOtherRaw.length,
+            billableNewTokens: billable,
+            turns,
+            sharePct: Number.isFinite(rawPct) ? rawPct : 0,
+          };
+        })()
+      : null;
 
   // Time rhythm & late-night analysis from events
   const hourCounts = new Array(24).fill(0);
@@ -1367,16 +1613,29 @@ export function aggregateResults(
 
   const billableNewTokens = inputTokens + cacheWriteTokens + outputTokens;
 
+  const peakTokenDenom = datedBillableNewTokens > 0 ? datedBillableNewTokens : billableNewTokens;
   let peakTokenDay = null;
   for (const [dk, tok] of dayTokenMap.entries()) {
-    if (tok > 0 && (!peakTokenDay || tok > peakTokenDay.billableNewTokens)) {
+    if (
+      tok > 0 &&
+      (!peakTokenDay ||
+        tok > peakTokenDay.billableNewTokens ||
+        (tok === peakTokenDay.billableNewTokens && dk > peakTokenDay.date))
+    ) {
       peakTokenDay = {
         date: dk,
         billableNewTokens: tok,
-        shareOfPeriodPct: billableNewTokens > 0 ? Math.max(1, Math.round((tok / billableNewTokens) * 100)) : 0,
+        shareOfPeriodPct: peakTokenDenom > 0 ? Math.max(1, Math.round((tok / peakTokenDenom) * 100)) : 0,
       };
     }
   }
+
+  const modelTimeline = computeModelTimeline({
+    datedTokenRecords,
+    sortedModelsRaw,
+    activeDaySet,
+    period,
+  });
 
   const topTools = Object.entries(toolBreakdown)
     .sort((a, b) => b[1] - a[1])
@@ -1472,6 +1731,7 @@ export function aggregateResults(
     },
     harnesses,
     models,
+    ...(modelsOther ? { modelsOther } : {}),
     rhythm: {
       hourCounts,
       peakHour,
@@ -1498,6 +1758,7 @@ export function aggregateResults(
         userTurns: monthlyUserTurns[i],
         billableNewTokens: monthlyTokenMap[i],
       })),
+      ...(modelTimeline ? { modelTimeline } : {}),
     },
     foreman: {
       totalToolCalls,

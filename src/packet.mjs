@@ -43,14 +43,16 @@ export function rollupTokenRecords(records) {
   for (const r of records || []) {
     if (!r || !r.harness) continue;
     const model = r.model || "unknown";
-    const date = r.date || "";
-    const key = `${r.harness}\0${model}\0${date}`;
+    const cumulativeFallback = Boolean(r.cumulativeFallback);
+    const date = cumulativeFallback ? "" : (r.date || "");
+    const key = `${r.harness}\0${model}\0${date}\0${cumulativeFallback ? "1" : "0"}`;
     let acc = byKey.get(key);
     if (!acc) {
       acc = {
         harness: r.harness,
         model,
         date,
+        ...(cumulativeFallback ? { cumulativeFallback: true } : {}),
         inputTokens: 0,
         cacheWriteTokens: 0,
         cacheReadTokens: 0,

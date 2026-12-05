@@ -368,7 +368,8 @@ function createClaudeFamilyAdapter({ id, rootNames, includeHistory = false, incl
               result.tokenRecords.push({
                 harness: id,
                 model: normalizeModelName(modelName),
-                date: lastDate,
+                date: "",
+                cumulativeFallback: true,
                 inputTokens,
                 cacheWriteTokens,
                 cacheReadTokens,

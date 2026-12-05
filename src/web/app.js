@@ -26,6 +26,7 @@ import {
   getToneLabel,
   getToneOptions,
   isLatinSeal,
+  layoutStackedSegments,
   normalizeToneKey,
   redactBucketWidth,
   redactMosaicCells,
@@ -549,7 +550,7 @@ function appRenderBody(cardId, M) {
               <span class="md-name">${iconSvg(m.provider, 15)}<b>${escHtml(m.model)}</b></span>
               <span class="md-stat">${escHtml(m.tokens)} · <em>${m.sharePct}%</em></span>
             </div>
-            <div class="md-track"><i style="width:${Math.max(3, Math.round(m.w * 100))}%;background:${i === 0 ? "var(--accent)" : escHtml(m.color)}"></i></div>
+            <div class="md-track"><i style="width:${Math.max(3, Math.round(m.w * 100))}%;background:${i === 0 ? "var(--accent)" : escHtml(m.color)};--bar-c:${i === 0 ? "var(--accent)" : escHtml(m.color)}"></i></div>
           </div>
         </div>`
       )
@@ -637,10 +638,11 @@ function appRenderBody(cardId, M) {
 
   if (cardId === "models") {
     const md = M.models;
-    const dense = md.rows.length > 6;
+    const hasChart = Boolean(md.chart && md.chart.buckets?.length >= 2);
+    const compact = hasChart || md.rows.length > 5;
     const leadHtml = md.lead
-      ? `<div class="md-lead${dense ? " is-dense" : ""}">
-          <div class="md-lead-ic">${iconSvg(md.lead.provider, dense ? 28 : 34)}</div>
+      ? `<div class="md-lead${hasChart ? " has-chart" : compact ? " is-dense" : ""}">
+          <div class="md-lead-ic">${iconSvg(md.lead.provider, hasChart ? 25 : compact ? 28 : 34)}</div>
           <div class="md-lead-info">
             <div class="md-lead-k">${escHtml(md.leadKicker)}</div>
             <div class="md-lead-name" data-fitw>${escHtml(md.lead.model)}</div>
@@ -651,26 +653,93 @@ function appRenderBody(cardId, M) {
       : "";
     const rows = md.rows
       .map(
-        (r, i) => `<div class="md-row${i === 0 ? " is-lead" : ""}">
+        (r, i) => `<div class="md-row${i === 0 ? " is-lead" : ""}${r.isOther ? " is-other" : ""}">
           <span class="md-rank">${r.rank}</span>
           <div class="md-main">
             <div class="md-line">
-              <span class="md-name">${iconSvg(r.provider, dense ? 14 : 17)}<b>${escHtml(r.model)}</b></span>
+              <span class="md-name"><i class="md-pip" style="background:${escHtml(r.color)}"></i>${r.isOther ? "" : iconSvg(r.provider, hasChart ? 14 : compact ? 15 : 17)}<b>${escHtml(r.model)}</b></span>
               <span class="md-stat">${escHtml(r.tokens)} · <em>${r.sharePct}%</em></span>
             </div>
-            <div class="md-track"><i style="width:${Math.max(2, Math.round(r.w * 100))}%;background:${i === 0 ? "var(--accent)" : escHtml(r.color)};--i:${i}"></i></div>
+            <div class="md-track"><i style="width:${Math.max(2, Math.round(r.w * 100))}%;background:${escHtml(r.color)};--bar-c:${escHtml(r.color)};--i:${i}"></i></div>
           </div>
         </div>`
       )
       .join("");
+    let chartHtml = "";
+    if (hasChart) {
+      const ch = md.chart;
+      const buckets = ch.buckets;
+      const n = buckets.length;
+      const W = 472;
+      const H = 142;
+      const padT = 16;
+      const padB = 18;
+      const plotH = H - padT - padB;
+      const plotBottom = padT + plotH;
+      const slotW = W / n;
+      const barW = Math.min(34, Math.max(15, slotW * 0.62));
+      const topR = M.theme === "acid" ? 0 : 1.5;
+      const hatchId = `md-gap-hatch-${M.theme}`;
+      const colsSvg = buckets
+        .map((b, i) => {
+          const cx = slotW * i + slotW / 2;
+          const bx = cx - barW / 2;
+          let barSvg = "";
+          if (b.isGap) {
+            const gh = Math.min(24, plotH * 0.24);
+            const gy = plotBottom - gh;
+            barSvg = `<rect x="${bx.toFixed(1)}" y="${gy.toFixed(1)}" width="${barW.toFixed(1)}" height="${gh.toFixed(1)}" fill="url(#${hatchId})" stroke="var(--rule)" stroke-width="0.9" stroke-dasharray="2 2" />`;
+          } else if (b.segments.length > 0) {
+            const laid = layoutStackedSegments(b.segments, plotH);
+            const segs = laid.items
+              .map(({ seg, bottomOffset, h: segH, drawSep }, si) => {
+                const segBottom = plotBottom - bottomOffset;
+                const segTop = Math.max(padT, segBottom - segH);
+                const drawH = Math.max(0.8, segBottom - segTop);
+                const sep = drawSep
+                  ? `<line x1="${bx.toFixed(1)}" y1="${segBottom.toFixed(1)}" x2="${(bx + barW).toFixed(1)}" y2="${segBottom.toFixed(1)}" stroke="var(--paper)" stroke-width="1" />`
+                  : "";
+                const rx = si === laid.items.length - 1 && topR > 0 && drawH >= 2.2 ? ` rx="${topR}"` : "";
+                return `<rect x="${bx.toFixed(1)}" y="${segTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${drawH.toFixed(1)}" fill="${escHtml(seg.color)}"${rx} />${sep}`;
+              })
+              .join("");
+            const barTopY = Math.max(padT, plotBottom - laid.totalH);
+            const tx = Math.min(W - 16, Math.max(16, cx));
+            const valLbl = b.totalText
+              ? `<text x="${tx.toFixed(1)}" y="${Math.max(10, barTopY - 4.5).toFixed(1)}" text-anchor="middle" class="md-bar-val${b.isPeak ? " is-peak" : ""}">${escHtml(b.totalText)}</text>`
+              : "";
+            barSvg = `${segs}${valLbl}`;
+          } else if (b.totalText) {
+            barSvg = `<text x="${cx.toFixed(1)}" y="${(plotBottom - 4).toFixed(1)}" text-anchor="middle" class="md-bar-val is-zero">${escHtml(b.totalText)}</text>`;
+          }
+          const lblPad = b.label.length >= 6 ? 20 : b.label.length >= 4 ? 14 : 10;
+          const lx = Math.min(W - lblPad, Math.max(lblPad, cx));
+          return `${barSvg}<text x="${lx.toFixed(1)}" y="${H - 3}" text-anchor="middle" class="md-bar-lbl${b.isPeak ? " is-peak" : ""}">${escHtml(b.label)}</text>`;
+        })
+        .join("");
+      chartHtml = `<div class="md-chart">
+        <div class="md-chart-head"><span class="md-chart-total">${escHtml(ch.totalLabel)}</span></div>
+        <svg class="md-chart-svg${n > 10 ? " is-dense" : ""}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <defs>
+            <pattern id="${hatchId}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="6" height="6" fill="var(--track)" />
+              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--rule)" stroke-width="1.3" />
+            </pattern>
+          </defs>
+          <line x1="0" y1="${(padT + plotH * 0.5).toFixed(1)}" x2="${W}" y2="${(padT + plotH * 0.5).toFixed(1)}" stroke="var(--hair)" stroke-dasharray="2 3" />
+          <line x1="0" y1="${plotBottom.toFixed(1)}" x2="${W}" y2="${plotBottom.toFixed(1)}" stroke="var(--rule)" stroke-width="0.9" />
+          ${colsSvg}
+        </svg>
+      </div>`;
+    }
     return `
       ${appSecTitleHtml(md.title, md.sub)}
       ${leadHtml}
-      <div class="md-list${dense ? " is-dense" : ""}">
+      <div class="md-list${hasChart ? " has-chart" : compact ? " is-dense" : ""}">
         ${appSectionLabel(md.sectionLabel)}
         ${rows || `<div class="empty">${escHtml(md.emptyText)}</div>`}
-        ${md.moreText ? `<div class="ar-more">${escHtml(md.moreText)}</div>` : ""}
-      </div>`;
+      </div>
+      ${chartHtml}`;
   }
 
   if (cardId === "skills") {
