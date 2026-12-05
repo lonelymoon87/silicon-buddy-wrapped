@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-05
+
+### Added
+- Added `modelsOther` and explicit-date `rhythm.modelTimeline` aggregation in `src/aggregate.mjs`, supporting cross-year monthly buckets (`YYYY-MM`), weekly buckets for short windows (`<= 45d` or single-month spans), leading pruned-log gap folding, and aligned interactive demo data in `src/demo.mjs`.
+- Added a minimal, color-synced stacked bar chart at the bottom of Card 05 (`models`) across both DOM SVG and Canvas 2D exports with per-bucket token counts, peak highlighting, proportional segment layout (`layoutStackedSegments`), and period total labeling (`合计` / `近12月` / `明细`).
+
+### Changed
+- Unified Card 05 (`models`) across all 5 art themes to display the Top 5 models plus a 6th `Other` summary row (synced 1:1 by per-skin `SKIN_MODEL_PALETTES` across row dots, progress bars, stacked bar segments, and the 58mm long receipt).
+- Updated `README.md` and `README.zh.md` Card 05 descriptions to reflect the Top 5 + Other ranking and monthly stacked bar chart.
+
+### Fixed
+- Isolated Claude Code `stats-cache.json` cumulative fallback records (`cumulativeFallback: true`) in `src/adapters/claude.mjs`, `src/packet.mjs` (`rollupTokenRecords`), and `src/aggregate.mjs` (including single- and multi-machine legacy `.sbw.json` snapshots) so cumulative totals remain in period summaries without fabricating single-day peaks or single-month spikes.
+- Made `peakTokenDay` tie-breaking deterministic across input ordering (later date wins) and scoped its period-share denominator to dated billable tokens.
+- Added `keepColor` support across all 5 theme `drawSkinBar` hooks (`src/web/export.js` and `src/web/themes-art.js`) and tightened `fmtBarCompact` rounding boundaries to prevent wide `1000K` / `100.0M` bar labels.
+
 ## [0.1.4] - 2026-11-30
 
 ### Changed
@@ -65,7 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-machine redacted `.sbw.json` export & merge and built-in Agent Checkup (Beta).
 - Multi-harness packaging for Claude Code, Codex, DSH, and standalone Skill ZIP releases, plus interactive GitHub Pages demo.
 
-[Unreleased]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/lonelymoon87/silicon-buddy-wrapped/compare/v0.1.1...v0.1.2
