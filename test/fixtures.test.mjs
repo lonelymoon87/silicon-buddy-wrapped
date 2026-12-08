@@ -3308,3 +3308,48 @@ test("Card 05 unified Top 5 (+ Other) stacked monthly bar chart, Claude stats-ca
   assert.ok(mixedVmZh.models.chart.totalLabel.startsWith("明细 "), `Mixed undated ZH label should clarify 明细, got ${mixedVmZh.models.chart.totalLabel}`);
   assert.ok(mixedVmEn.models.chart.totalLabel.startsWith("DATED "), `Mixed undated EN label should clarify DATED, got ${mixedVmEn.models.chart.totalLabel}`);
 });
+
+test("v0.1.6 safety & export regressions: default alias privacy, pure English SBTI, and fenced/broken narrative fallback", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const demo = buildDemoBundle();
+  const secretRepo = "zz-secret-repo-test-991";
+  const fakeLabels = { ...demo.localLabels, "Project #A": secretRepo };
+
+  // 1. Default export with localLabels must hide real repo names (alias mode)
+  const vmDefault = buildViewModel({ summary: demo.summary, narrative: demo.narrative, localLabels: fakeLabels, lang: "en", tone: "deadpan", options: {} });
+  assert.equal(vmDefault.privacyMode, "alias");
+  assert.ok(!JSON.stringify(vmDefault).includes(secretRepo), "Default export must not leak local repo short name");
+
+  // 2. Explicit personal mode must reveal real repo names
+  const vmPersonal = buildViewModel({ summary: demo.summary, narrative: demo.narrative, localLabels: fakeLabels, lang: "en", tone: "deadpan", options: { privacyMode: "personal" } });
+  assert.equal(vmPersonal.privacyMode, "personal");
+  assert.ok(JSON.stringify(vmPersonal).includes(secretRepo), "Explicit personal mode must show real repo short name");
+
+  // 3. English SBTI ZZZZ must never emit Chinese altTitle
+  const zzzzSummary = { ...demo.summary, sbti: { ...demo.summary.sbti, code: "ZZZZ", isHidden: true, base: "QWNA" } };
+  const vmEn = buildViewModel({ summary: zzzzSummary, narrative: demo.narrative, localLabels: fakeLabels, lang: "en", tone: "fieldnotes", options: {} });
+  assert.equal(vmEn.sbti.altTitle, "");
+  assert.ok(!/[\u4e00-\u9fff]/.test(`${vmEn.sbti.title} ${vmEn.sbti.altTitle} ${vmEn.sbti.roast}`));
+
+  // 4. Fenced and malformed narrative.json files fall back cleanly without aborting HTML generation
+  const cliPath = path.resolve(__dirname, "../bin/cli.mjs");
+  const tmpDir = mkTempHome();
+  try {
+    const sPath = path.join(tmpDir, "summary.json");
+    const fencedPath = path.join(tmpDir, "fenced-narrative.json");
+    const brokenPath = path.join(tmpDir, "broken-narrative.json");
+    const out1 = path.join(tmpDir, "out-fenced.html");
+    const out2 = path.join(tmpDir, "out-broken.html");
+    fs.writeFileSync(sPath, JSON.stringify(stripSummaryForDisk(demo.summary)), "utf8");
+    fs.writeFileSync(fencedPath, "```json\n" + JSON.stringify(demo.narrative) + "\n```", "utf8");
+    fs.writeFileSync(brokenPath, "{ malformed json", "utf8");
+    const r1 = spawnSync(process.execPath, [cliPath, "--html", "--no-open", "--summary", sPath, "--narrative", fencedPath, "--out", out1], { encoding: "utf8" });
+    assert.equal(r1.status, 0, "Fenced narrative.json should succeed");
+    assert.ok(fs.existsSync(out1), "Fenced narrative.json should emit HTML");
+    const r2 = spawnSync(process.execPath, [cliPath, "--html", "--no-open", "--summary", sPath, "--narrative", brokenPath, "--out", out2], { encoding: "utf8" });
+    assert.equal(r2.status, 0, "Malformed narrative.json should gracefully fall back to built-in copy");
+    assert.ok(fs.existsSync(out2), "Malformed narrative.json fallback should emit HTML");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

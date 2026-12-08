@@ -916,7 +916,7 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
   const roast = String(customRoast || "").trim() || sbtiInterp(roastTpl, vars);
 
   const title = isEn ? entry.titleEn : entry.titleZh;
-  const altTitle = isEn ? entry.titleZh : entry.titleEn;
+  const altTitle = isEn ? "" : entry.titleEn;
   const baseTitle = baseEntry ? (isEn ? baseEntry.titleEn : baseEntry.titleZh) : "";
 
   const themeStamp = theme === "guofeng" ? (isEn ? entry.guofengStampEn || null : entry.guofengStampZh || null) : null;
@@ -945,7 +945,7 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
       isActive,
       isAlsoFlagged: unlocked && !isActive,
       title: isEn ? eDef.titleEn : eDef.titleZh,
-      altTitle: isEn ? eDef.titleZh : eDef.titleEn,
+      altTitle: isEn ? "" : eDef.titleEn,
       stamp: isEn ? eDef.stampEn : eDef.stampZh,
       rumor: isEn ? eDef.rumorEn : eDef.rumorZh,
       evidenceLine: unlocked ? sbtiEggEvidenceLine(eggCode, m, isEn) : "",
@@ -962,7 +962,7 @@ export function buildSbtiViewModel(summary, { lang = "zh", tone = "fieldnotes", 
       code: c,
       letters,
       title: isEn ? def.titleEn : def.titleZh,
-      altTitle: isEn ? def.titleZh : def.titleEn,
+      altTitle: isEn ? "" : def.titleEn,
       charm: isEn ? def.charmEn : def.charmZh,
       poles: letters.map((lt) => SBTI_LETTER_DEFS[lt]?.glyph || "star"),
       isUserBase: raw.base === c,

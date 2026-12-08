@@ -185,16 +185,25 @@ function loadNarrativeArg(narrativePath) {
     console.error(`找不到 narrative.json：${nPath}`);
     return { ok: false, narrative: null };
   }
+  let raw = "";
+  try {
+    raw = fs.readFileSync(nPath, "utf8").replace(/^\uFEFF/, "").trim();
+  } catch (err) {
+    console.warn(`⚠️  无法读取 narrative.json（${nPath}），已回退内置默认文案：${err?.message || String(err)}`);
+    return { ok: true, narrative: null };
+  }
+  const fenced = raw.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenced) raw = fenced[1].trim();
   let parsed;
   try {
-    parsed = JSON.parse(fs.readFileSync(nPath, "utf8"));
+    parsed = JSON.parse(raw);
   } catch (err) {
-    console.error(`无法读取或解析 narrative.json（${nPath}）：${err?.message || String(err)}`);
-    return { ok: false, narrative: null };
+    console.warn(`⚠️  narrative.json 解析失败（${nPath}），已自动回退内置默认文案：${err?.message || String(err)}`);
+    return { ok: true, narrative: null };
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    console.error(`narrative.json 格式无效（必须为 JSON 对象）：${nPath}`);
-    return { ok: false, narrative: null };
+    console.warn(`⚠️  narrative.json 格式无效（必须为 JSON 对象），已自动回退内置默认文案：${nPath}`);
+    return { ok: true, narrative: null };
   }
   return { ok: true, narrative: parsed };
 }

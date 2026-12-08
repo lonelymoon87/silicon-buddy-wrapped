@@ -1556,12 +1556,11 @@ export function buildViewModel({ summary, narrative, localLabels = null, options
   const deck = getSkinDeck(themeKey, showEval);
 
   // 3-mode project privacy model: personal (real local short names) | alias (Project #A) | redact (mosaic mask)
+  // Always default to "alias" unless explicitly requested so exported cards never expose real local folder names by surprise.
   const hasLocalLabels = !!(localLabels && Object.keys(localLabels).length);
   const privacyMode = ["personal", "alias", "redact"].includes(options.privacyMode)
     ? options.privacyMode
-    : hasLocalLabels
-      ? "personal"
-      : "alias";
+    : "alias";
   const redactStyle = options.redactStyle === "bar" || options.redactStyle === "skin" ? options.redactStyle : "mosaic";
   const isRedactMode = privacyMode === "redact";
   const effHideCost = !!options.hideCost;
@@ -4994,6 +4993,7 @@ function paintSbti(ctx, pal, M, { f, extra, top, w, anim = null }) {
 
   // Title + alt editorial deck + 2-line Buddy Roast
   const yHeroRef = y;
+  const hasAltTitle = Boolean(String(sb.altTitle || "").trim());
   expAnimWrap(ctx, anim, 0.38, { dy: 10, dur: 0.32 }, () => {
     text(ctx, sb.title, rx, yHeroRef + 104, {
       size: M.isEn ? 19 : 21.5,
@@ -5002,17 +5002,19 @@ function paintSbti(ctx, pal, M, { f, extra, top, w, anim = null }) {
       color: pal.ink,
       maxW: rw,
     });
-    text(ctx, sb.altTitle, rx, yHeroRef + 120, {
-      size: 10.5,
-      weight: 600,
-      family: MONO,
-      color: pal.inkMuted,
-      maxW: rw,
-    });
+    if (hasAltTitle) {
+      text(ctx, sb.altTitle, rx, yHeroRef + 120, {
+        size: 10.5,
+        weight: 600,
+        family: MONO,
+        color: pal.inkMuted,
+        maxW: rw,
+      });
+    }
   });
 
   expAnimWrap(ctx, anim, 0.48, { dy: 8, dur: 0.34 }, () => {
-    para(ctx, sb.roast, rx, yHeroRef + 129, rw, {
+    para(ctx, sb.roast, rx, yHeroRef + (hasAltTitle ? 129 : 115), rw, {
       size: 11.8,
       lh: 1.44,
       weight: 600,
@@ -5623,11 +5625,26 @@ function paintEval(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
   text(ctx, ev.sampleText, x + 10, y + 16, { size: 11, weight: 700, family: MONO, color: pal.inkSec, maxW: w - 20 });
   y += 24 + G.g(8);
 
-  // 5 Lab diagnostic rows (Status dot + Label + Value + Ref + 1-line diagnosis/fix)
+  // 5 Lab diagnostic rows (Status dot + Label + Value + Ref + wrapped diagnosis/fix)
   const items = lite >= 2 ? ev.items.slice(0, 4) : ev.items;
-  const rowH = (lite >= 1 ? 46 : 52) * Math.max(0.88, f);
+  const subSize = lite >= 1 ? 10.5 : 10.4;
+  const subLh = 1.32;
+  const subMaxLines = lite >= 1 ? 1 : 2;
+  const minRowH = (lite >= 1 ? 42 : 44) * Math.max(0.88, f);
+  const rowGap = lite >= 1 ? 5 : 5;
   items.forEach((it) => {
     const dotCol = EVAL_DOT_COLOR[it.status] || EVAL_DOT_COLOR.neutral;
+    const subLine = lite >= 1 ? it.diag : `${it.diag} · ${it.fix}`;
+    const subTop = y + 24;
+    const subEnd = para(ctx, subLine, x + 14, subTop, w - 24, {
+      size: subSize,
+      lh: subLh,
+      weight: 500,
+      family: spec.fonts.body,
+      maxLines: subMaxLines,
+      dry: true,
+    });
+    const rowH = Math.max(minRowH, Math.ceil(subEnd - y + 7));
     ctx.save();
     rrect(ctx, x, y, w, rowH, boxR);
     ctx.fillStyle = pal.paperSub;
@@ -5643,17 +5660,23 @@ function paintEval(ctx, pal, M, { f, extra, top, w, lite = 0 }) {
 
     // Top line: dot + label | ref | bold value
     ctx.beginPath();
-    ctx.arc(x + 14, y + 15.5, 4, 0, Math.PI * 2);
+    ctx.arc(x + 14, y + 14.5, 4, 0, Math.PI * 2);
     ctx.fillStyle = dotCol;
     ctx.fill();
-    const lw = text(ctx, it.label, x + 24, y + 19.5, { size: 13, weight: 800, family: spec.fonts.display, color: pal.ink, maxW: 145 });
-    text(ctx, it.ref, x + 24 + lw + 8, y + 19, { size: 10.5, weight: 600, family: MONO, color: pal.inkMuted, maxW: 110 });
-    text(ctx, it.value, x + w - 11, y + 19.5, { size: 12.5, weight: 800, family: MONO, color: it.status === "red" ? dotCol : pal.ink, align: "right", maxW: 195 });
+    const lw = text(ctx, it.label, x + 24, y + 18.5, { size: 13, weight: 800, family: spec.fonts.display, color: pal.ink, maxW: 145 });
+    text(ctx, it.ref, x + 24 + lw + 8, y + 18, { size: 10.5, weight: 600, family: MONO, color: pal.inkMuted, maxW: 110 });
+    text(ctx, it.value, x + w - 11, y + 18.5, { size: 12.5, weight: 800, family: MONO, color: it.status === "red" ? dotCol : pal.ink, align: "right", maxW: 195 });
 
-    // Bottom line: diagnosis + fix
-    const subLine = lite >= 1 ? it.diag : `${it.diag} · ${it.fix}`;
-    text(ctx, subLine, x + 14, y + rowH - 10, { size: 11, weight: 500, family: spec.fonts.body, color: pal.inkSec, maxW: w - 24 });
-    y += rowH + 6;
+    // Bottom wrapped line(s): diagnosis + fix without single-line truncation
+    para(ctx, subLine, x + 14, subTop, w - 24, {
+      size: subSize,
+      lh: subLh,
+      weight: 500,
+      family: spec.fonts.body,
+      color: pal.inkSec,
+      maxLines: subMaxLines,
+    });
+    y += rowH + rowGap;
   });
 
   // Compact Harness Workload Matrix

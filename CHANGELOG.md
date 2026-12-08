@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-08
+
+### Changed
+- Changed default project privacy mode to `alias` in both the web app (`src/web/app.js`) and Canvas export view model (`src/web/export.js`) so locally generated reports and exported PNG cards never expose real local directory names unless the user explicitly switches to `personal` mode.
+- Added a visible `GitHub ↗` link to the Demo mode topbar (`src/web/index.html`, `src/web/app.js`, `src/web/styles.css`).
+
+### Fixed
+- Removed Chinese subtitle (`altTitle`) output from English-mode SBTI cards and codex headers (`src/web/sbti-catalog.js`, `src/web/export.js`, `src/web/app.js`) so English exports stay 100% English.
+- Wrapped multi-line Agent Checkup diagnosis and fix guidance dynamically in Canvas PNG exports (`src/web/export.js`) to prevent single-line ellipsis truncation.
+- Made CLI `loadNarrativeArg` (`bin/cli.mjs`) strip Markdown code fences and gracefully fall back to the built-in default narrative when an existing `narrative.json` fails to parse.
+
 ## [0.1.5] - 2026-12-05
 
 ### Added

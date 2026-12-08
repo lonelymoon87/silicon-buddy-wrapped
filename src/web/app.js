@@ -65,7 +65,7 @@ import {
 const APP_SKIN_IDS = SKIN_IDS;
 const APP_AUTHOR_URL = "https://github.com/lonelymoon87";
 const APP_REPO_URL = "https://github.com/lonelymoon87/silicon-buddy-wrapped";
-const APP_VERSION = "v0.1.5";
+const APP_VERSION = "v0.1.6";
 const APP_PA_UI_ENABLED = false;
 
 const APP_TONE_SHORT = {
@@ -1028,7 +1028,7 @@ function appRenderBody(cardId, M) {
             <strong class="sbti-code-v2" data-fitw>${escHtml(sb.code)}</strong>
           </div>
           <h3 class="sbti-title-v2" data-fitw>${escHtml(sb.title)}</h3>
-          <div class="sbti-alt-v2">${escHtml(sb.altTitle)}</div>
+          ${sb.altTitle ? `<div class="sbti-alt-v2">${escHtml(sb.altTitle)}</div>` : ""}
           <p class="sbti-roast-v2">${escHtml(sb.roast)}</p>
         </div>
       </div>
@@ -1791,6 +1791,16 @@ function appSyncChromeI18n(M) {
   demoTag.title = isEn
     ? "Previewing synthetic data. Ask your coding agent to scan your local logs."
     : "当前为演示数据，不代表你的真实使用记录";
+  const demoGhLink = document.getElementById("demoGhLink");
+  const repoHref = document.getElementById("repoLink")?.getAttribute("href") || "";
+  if (demoGhLink) {
+    const showDemoGh = Boolean(summary.isDemo && /^https?:\/\//i.test(repoHref));
+    demoGhLink.classList.toggle("hidden", !showDemoGh);
+    if (showDemoGh) {
+      demoGhLink.href = repoHref;
+      demoGhLink.title = isEn ? "View source on GitHub" : "在 GitHub 查看源码";
+    }
+  }
   document.getElementById("sideToggleBtn").setAttribute("aria-label", isEn ? "Open settings" : "打开设置");
   document.getElementById("sideCloseBtn").setAttribute("aria-label", isEn ? "Close settings" : "关闭设置");
   document.getElementById("sideScrim").setAttribute("aria-label", isEn ? "Close settings" : "关闭设置");
@@ -2261,7 +2271,7 @@ function appRenderSbtiCodexModal(M, { freshOpen = false } = {}) {
         <div class="codex-verdict-info">
           <span class="sbti-tier-pill${sb.isHidden ? " is-hidden" : ""}">${escHtml(sb.tierPill)}</span>
           <div class="codex-verdict-code">${escHtml(sb.code)}</div>
-          <div class="codex-verdict-name">${escHtml(sb.title)} <span>${escHtml(sb.altTitle)}</span></div>
+          <div class="codex-verdict-name">${escHtml(sb.title)}${sb.altTitle ? ` <span>${escHtml(sb.altTitle)}</span>` : ""}</div>
           ${dnaChipsHtml}
           <p class="codex-verdict-roast">${escHtml(sb.roast)}</p>
           <p class="codex-verdict-why"><strong>${escHtml(sb.whyLead)}</strong>${escHtml(sb.whyLine)}</p>
@@ -3766,8 +3776,8 @@ async function bootApp() {
   } else if (data.defaultPrivacy === "personal" || data.defaultPrivacy === "alias" || data.defaultPrivacy === "redact") {
     appState.options.privacyMode = data.defaultPrivacy;
   } else {
-    appState.options.privacyMode =
-      data.localLabels && Object.keys(data.localLabels).length ? "personal" : "alias";
+    // Safe-by-default privacy: start in alias mode so exported cards never expose real local folder names by surprise.
+    appState.options.privacyMode = "alias";
   }
 
   appState.summary = data.summary;
