@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-27
+
+### Fixed
+- Read concatenated zstd frames in DSH sessions and Codex rollouts without loading the whole file. Keep child sessions' own usage while excluding inherited DSH events (thanks to @Xiaoyuan-114 in #6, fixes #5).
+- Discard partial counts if a compressed file is corrupt or truncated. A healthy archived Codex or Orca copy can still be counted.
+
+### Changed
+- The interactive demo and offline preview now include a fictional bilingual letter and refreshed public examples.
+
 ## [0.4.1] - 2026-12-25
 
 ### Fixed

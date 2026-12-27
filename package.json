@@ -1,6 +1,6 @@
 {
   "name": "silicon-buddy-wrapped",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "硅基搭子总结 · 在本机统计各端 Agent 的使用记录，导出卡片与视频。可自选材料，交给选定的模型写一封年度回信。",
   "author": "lonelymoon87",
   "homepage": "https://github.com/lonelymoon87/silicon-buddy-wrapped",

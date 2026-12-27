@@ -118,8 +118,18 @@ jobs:
           fi
           cd "$PAGES_DIR"
           git init -b gh-pages
+          # Keep the published history. A concurrent deployment must fail the
+          # normal fast-forward push instead of replacing someone else's work.
+          if [ -n "$PAGES_HEAD" ]; then
+            git fetch --no-tags --depth=1 "$GITHUB_WORKSPACE" "$PAGES_HEAD"
+            git reset --mixed FETCH_HEAD
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          if git diff --cached --quiet; then
+            echo "Demo already up to date"
+            exit 0
+          fi
           git commit -m "deploy(pages): refresh interactive demo for ${TAG}"
-          git push --force-with-lease="refs/heads/gh-pages:$PAGES_HEAD" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/gh-pages
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/gh-pages
