@@ -6,6 +6,7 @@ import { countMoodAndTopics, hashProjectKey, normalizeModelName } from "../redac
 import {
   addAssistantEmDashes,
   addMood,
+  commitAdapterFile,
   extractTextFromContent,
   isFileOlderThanRange,
   isTimestampInYear,
@@ -83,6 +84,10 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
     if (isFileOlderThanRange(stat, year)) continue;
     let target = orcaOnly ? null : result;
     const compressed = file.endsWith(".zst");
+    // A late checksum/stream error must not reserve this id or leak any
+    // counters into Codex or Orca before a healthy archive can be tried.
+    const pending = compressed ? createEmptyAdapterResult("codex") : null;
+    let readThreadId;
     const fallbackId = path.basename(file, compressed ? ".jsonl.zst" : ".jsonl");
     let sessionId = `codex:${fallbackId}`;
     let headerSeen = false;
@@ -113,7 +118,7 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
         const meta = obj.payload;
         const threadId = meta.id || meta.session_id || fallbackId;
         if (seenSessionIds.has(threadId)) return STOP_JSONL;
-        seenSessionIds.add(threadId);
+        readThreadId = threadId;
         // Explicit transcript metadata wins. Some older transcripts only
         // carry a thread ID, with ownership recorded in the SQLite index.
         const isOrca = meta.originator ? meta.originator === "orca_desktop" : orcaIds.has(threadId);
@@ -124,14 +129,15 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
           historyStart = meta.subagent_history_start_ordinal;
         }
         if (meta.model) currentModel = normalizeModelName(meta.model);
-        if (meta.cwd) projectHash = hashProjectKey(meta.cwd, target.projectLabels);
+        if (meta.cwd) projectHash = hashProjectKey(meta.cwd, (pending || target).projectLabels);
         return;
       }
       if (!target) return;
 
+      const counts = pending || target;
       if (obj.type === "turn_context" && obj.payload) {
         if (obj.payload.model) currentModel = normalizeModelName(obj.payload.model);
-        if (obj.payload.cwd) projectHash = hashProjectKey(obj.payload.cwd, target.projectLabels) || projectHash;
+        if (obj.payload.cwd) projectHash = hashProjectKey(obj.payload.cwd, counts.projectLabels) || projectHash;
         return;
       }
 
@@ -163,7 +169,7 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
           consecutiveTools = 0;
           if (ts < startedAt) startedAt = ts;
           if (ts > endedAt) endedAt = ts;
-          target.events.push({
+          counts.events.push({
             ts,
             harness: target.harness,
             role: "user",
@@ -171,7 +177,7 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
             projectHash,
           });
           if (text) {
-            addMood(target.mood, text, { countMoodAndTopics, quirks: target.quirks, ts });
+            addMood(counts.mood, text, { countMoodAndTopics, quirks: counts.quirks, ts });
           }
         } else if (p.type === "message" && p.role === "assistant") {
           assistantTurns += 1;
@@ -180,14 +186,14 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
           if (currentModel !== "unknown") {
             models[currentModel] = (models[currentModel] || 0) + 1;
           }
-          target.events.push({
+          counts.events.push({
             ts,
             harness: target.harness,
             role: "assistant",
             sessionId,
             projectHash,
           });
-          addAssistantEmDashes(target.quirks, extractTextFromContent(p.content));
+          addAssistantEmDashes(counts.quirks, extractTextFromContent(p.content));
         } else if (
           p.type === "function_call" ||
           p.type === "custom_tool_call" ||
@@ -199,7 +205,7 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
           consecutiveTools += 1;
           if (consecutiveTools > maxConsecutiveTools) maxConsecutiveTools = consecutiveTools;
           const tName = qualifiedToolName(p.name || p.type, p.namespace);
-          target.toolBreakdown[tName] = (target.toolBreakdown[tName] || 0) + 1;
+          counts.toolBreakdown[tName] = (counts.toolBreakdown[tName] || 0) + 1;
           if (ts < startedAt) startedAt = ts;
           if (ts > endedAt) endedAt = ts;
         }
@@ -222,7 +228,7 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
 
           if (nonCachedInput + cacheRead + cacheWrite + outputTokens > 0) {
             hasTokenData = true;
-            target.tokenRecords.push({
+            counts.tokenRecords.push({
               harness: target.harness,
               model: currentModel,
               date: toLocalDateKey(ts),
@@ -244,11 +250,14 @@ export async function scanCodex(homeDir, { year = 2026, orca, orcaOnly = false }
         const warnings = (target || result).warnings;
         const warning = "Codex 压缩日志读取不完整，请检查文件或 zstd 解压支持。";
         if (!warnings.includes(warning)) warnings.push(warning);
+        continue;
       }
     } else {
       await streamJsonl(file, onRow);
     }
 
+    if (readThreadId) seenSessionIds.add(readThreadId);
+    if (target && pending) commitAdapterFile(target, pending);
     if (target && (userTurns > 0 || assistantTurns > 0 || toolCalls > 0)) {
       target.sessions.push({
         id: sessionId,

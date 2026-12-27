@@ -107,3 +107,71 @@ test("streamZstdJsonl decodes concatenated frames in one chunk and rejects bad t
   fs.writeFileSync(bad, Buffer.concat([zlib.zstdCompressSync(Buffer.from('{"a":1}\n')), Buffer.from("garbage")]));
   await assert.rejects(() => streamZstdJsonl(bad, () => {}), /zstd/);
 });
+
+test("DSH keeps unseeded children, numeric skips and only the child's own usage across restarts", { skip: !hasZstd }, async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-seed-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const usage = inputTokens => ({
+    type: "assistant/message", time: Date.parse("2026-08-20T10:00:00Z"), data: { usage: { inputTokens } },
+  });
+  const save = (id, fields, ...events) => {
+    const file = path.join(home, ".dsh", "sessions", id, "session.jsonl.zstd");
+    writeFrames(file, [{ type: "session", version: 0, id, ...fields }, ...events]);
+    return file;
+  };
+  const child = { parentSession: "parent", delegationDepth: 1 };
+  const marker = { type: "session/end-seed" };
+  const tagged = { ...marker, data: { inherited: true } };
+  save("parent", {}, usage(100));
+  save("zero", { ...child, seedLength: 0 }, usage(1));
+  save("no-length", child, usage(2));
+  save("numeric", { seedLength: 2 }, usage(100), usage(101), usage(3));
+  save("marked", { isSeeded: true }, usage(100), tagged, usage(101), tagged, usage(4), marker, usage(5));
+  save("fork", { ...child, seedLength: 20676 }, usage(100), marker, usage(101), marker, usage(6));
+  const check = async warnings => {
+    const r = await scanDsh(home, { year: 2026 });
+    assert.equal(r.warnings.length, warnings);
+    assert.deepEqual(r.sessions.map(s => s.id).sort(), ["dsh:marked", "dsh:numeric", "dsh:parent"]);
+    assert.equal(r.events.length, 4);
+    assert.deepEqual(r.tokenRecords.map(r => r.inputTokens).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 100]);
+  };
+  await check(0);
+  save("missing-cut", { ...child, seedLength: 20676 }, usage(100));
+  save("short", { seedLength: 3 }, usage(100));
+  const broken = save("broken", {}, usage(888));
+  fs.appendFileSync(broken, Buffer.from([0x28, 0xb5]));
+  await check(1);
+});
+
+test("zstd handles split UTF-8, skippable frames, truncation, source and callback errors", { skip: !hasZstd }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zstd-stream-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "test.jsonl.zstd");
+  const line = Buffer.from('{"name":"搭子"}\r\n{"n":2}');
+  const split = line.indexOf("搭") + 1;
+  const left = zlib.zstdCompressSync(line.subarray(0, split));
+  const right = zlib.zstdCompressSync(line.subarray(split));
+  const skip = Buffer.alloc(65536 - left.length - 2);
+  skip.writeUInt32LE(0x184d2a5f);
+  skip.writeUInt32LE(skip.length - 8, 4);
+  const first = zlib.zstdCompressSync(Buffer.from('{"n":1}\n'));
+  const bad = zlib.zstdCompressSync(line, { params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 } });
+  bad[bad.length - 1] ^= 1;
+  await assert.rejects(streamZstdJsonl(file, () => {}), { code: "ENOENT" });
+  for (const forceBackend of ["node", "cli"]) {
+    const read = fn => streamZstdJsonl(file, fn, { forceBackend });
+    fs.writeFileSync(file, Buffer.concat([left, skip, right]));
+    const rows = [];
+    await read(o => rows.push(o));
+    assert.deepEqual(rows, [{ name: "搭子" }, { n: 2 }]);
+    await assert.rejects(read(async () => { throw new Error("callback failed"); }), /callback failed/);
+    for (const tail of [bad, right.subarray(0, -1), skip.subarray(0, -1), Buffer.from("junk")]) {
+      fs.writeFileSync(file, Buffer.concat([first, tail]));
+      await assert.rejects(read(() => {}));
+    }
+    fs.writeFileSync(file, Buffer.concat([first, skip, skip, Buffer.from("unread tail")]));
+    let n = 0;
+    await read(() => { n++; return STOP_JSONL; });
+    assert.equal(n, 1);
+  }
+});
