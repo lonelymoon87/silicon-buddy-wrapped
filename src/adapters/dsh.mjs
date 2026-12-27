@@ -6,6 +6,7 @@ import { countMoodAndTopics, hashProjectKey, normalizeModelName } from "../redac
 import {
   addAssistantEmDashes,
   addMood,
+  commitAdapterFile,
   extractTextFromContent,
   isFileOlderThanRange,
   isTimestampInYear,
@@ -85,6 +86,7 @@ export async function scanDsh(homeDir, { year = 2026 } = {}) {
     let rejected = false;
     let seeded = false;
     let seedFound = false;
+    let taggedCut = false;
     let createdAt = 0;
     let skip = 0;
     let header = false;
@@ -101,8 +103,11 @@ export async function scanDsh(homeDir, { year = 2026 } = {}) {
             warn();
             return;
           }
-          seeded = obj.isSeeded === true;
-          skip = seeded ? 0 : Math.max(0, Number(obj.seedLength) || 0);
+          // Parentage alone doesn't imply an inherited prefix. Keep the numeric
+          // event-count fallback for logs without a fork marker convention.
+          const length = Math.max(0, Number(obj.seedLength) || 0);
+          seeded = obj.isSeeded === true || (Boolean(obj.parentSession) && length > 0);
+          skip = seeded ? 0 : length;
           if (obj.id) sessionId = obj.id;
           if (obj.delegationDepth != null) delegationDepth = Number(obj.delegationDepth) || 0;
           if (obj.cwd) projectHash = hashProjectKey(obj.cwd, pending.projectLabels) || projectHash;
@@ -117,7 +122,10 @@ export async function scanDsh(homeDir, { year = 2026 } = {}) {
 
         if (version != null && !header) { rejected = true; warn(); return; }
         if (seeded && obj.type === "session/end-seed") {
-          // Nested forks retain earlier markers. Only the last cut is authoritative.
+          // Nested forks retain earlier cuts. After a tagged inheritance cut,
+          // an untagged marker only resumes this child's own work.
+          if (taggedCut && obj.data?.inherited !== true) return;
+          taggedCut = obj.data?.inherited === true;
           seedFound = true;
           const labels = pending.projectLabels;
           pending = createEmptyAdapterResult("dsh");
@@ -217,17 +225,7 @@ export async function scanDsh(homeDir, { year = 2026 } = {}) {
 
     if ((seeded && !seedFound) || skip || rejected || seenSessions.has(sessionId)) { warn(); continue; }
     // Commit after a complete read, so rejected files contribute no partial counts.
-    for (const event of pending.events) result.events.push(event);
-    for (const record of pending.tokenRecords) result.tokenRecords.push(record);
-    for (const field of ["skillUsage", "toolBreakdown", "mood", "quirks"]) {
-      for (const [key, value] of Object.entries(pending[field])) {
-        if (typeof value === "number") result[field][key] = (result[field][key] || 0) + value;
-      }
-    }
-    for (const [key, value] of Object.entries(pending.mood.topics)) {
-      result.mood.topics[key] = (result.mood.topics[key] || 0) + value;
-    }
-    Object.assign(result.projectLabels, pending.projectLabels);
+    commitAdapterFile(result, pending);
     seenSessions.add(sessionId);
     if (delegationDepth === 0 && (userTurns > 0 || assistantTurns > 0 || toolCalls > 0)) {
       result.sessions.push({

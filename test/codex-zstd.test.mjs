@@ -48,3 +48,41 @@ test("Codex reads active and archived .jsonl.zst rollouts once alongside plain J
   assert.equal(partial.tokenRecords.length, 3);
   assert.ok(partial.warnings.some(w => w.includes("zstd")));
 });
+
+test("Corrupt compressed Codex and Orca rollouts commit no partial counts or duplicate ids", {
+  skip: !zlib.zstdCompressSync,
+}, async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "codex-zstd-error-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const { createEmptyAdapterResult } = await import("../src/schema.mjs");
+  const timestamp = "2026-08-25T10:00:00Z";
+  const frame = row => zlib.zstdCompressSync(Buffer.from(JSON.stringify({ timestamp, ...row }) + "\n"));
+  const user = frame({ type: "response_item", payload: { type: "message", role: "user", content: "test" } });
+  const tool = frame({ type: "response_item", payload: { type: "function_call", name: "bad_tool" } });
+  const usage = amount => frame({ type: "event_msg", payload: { type: "token_count", info: {
+    total_token_usage: { total_tokens: amount }, last_token_usage: { input_tokens: amount },
+  } } });
+  const bad = zlib.zstdCompressSync(Buffer.from("{}\n"), { params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 } });
+  bad[bad.length - 1] ^= 1;
+  const save = (folder, name, parts) => {
+    const dir = path.join(home, ".codex", folder);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name + ".jsonl.zst"), Buffer.concat(parts));
+  };
+  for (const originator of ["codex", "orca_desktop"]) {
+    const meta = frame({ type: "session_meta", payload: { id: originator, originator } });
+    save("sessions", originator, [meta, user, tool, usage(999), bad]);
+    save("archived_sessions", originator, [meta, user, usage(20)]);
+  }
+  const orca = createEmptyAdapterResult("orca");
+  const codex = await scanCodex(home, { year: 2026, orca });
+  for (const result of [codex, orca]) {
+    assert.match(result.warnings.join(" "), /zstd/);
+    assert.equal(result.sessions.length, 1);
+    assert.equal(result.events.length, 1);
+    assert.equal(result.events[0].harness, result.harness);
+    assert.equal(result.mood.userMessageCountForChars, 1);
+    assert.equal(result.toolBreakdown.bad_tool, undefined);
+    assert.deepEqual(result.tokenRecords.map(r => r.inputTokens), [20]);
+  }
+});

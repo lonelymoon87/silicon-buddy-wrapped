@@ -2,6 +2,7 @@ import { safeSkillKey } from "../tool-evidence.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
+import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
 import { execFileSync, spawn } from "node:child_process";
 import { countAssistantEmDashes, countUserQuirks, isForbiddenSecretFile } from "../redact.mjs";
@@ -699,6 +700,105 @@ export function addAssistantEmDashes(quirks, text) {
   quirks.emDashCount += countAssistantEmDashes(text);
 }
 
+// Commit a complete file atomically. On a read error even tool and mood counts stay private.
+export function commitAdapterFile(result, pending) {
+  for (const event of pending.events) result.events.push(event);
+  for (const record of pending.tokenRecords) result.tokenRecords.push(record);
+  for (const field of ["skillUsage", "toolBreakdown", "mood", "quirks"]) {
+    for (const [key, value] of Object.entries(pending[field])) {
+      if (typeof value === "number") result[field][key] = (result[field][key] || 0) + value;
+    }
+  }
+  for (const [key, value] of Object.entries(pending.mood.topics)) {
+    result.mood.topics[key] = (result.mood.topics[key] || 0) + value;
+  }
+  Object.assign(result.projectLabels, pending.projectLabels);
+}
+
+const ZSTD_FRAME_MAGIC = 0xfd2fb528;
+
+// A Node zstd write may discard everything after a frame boundary. Yield
+// whole blocks, including their frame header/trailer, never crossing a frame.
+// Only the unfinished block (<= 128 KiB plus framing) survives the next read.
+async function* splitZstdFrames(source) {
+  let pending = Buffer.alloc(0);
+  let inFrame = false;
+  let checksum = 0;
+  let skip = 0;
+  let seen = false;
+  for await (const chunk of source) {
+    let buf = pending.length ? Buffer.concat([pending, chunk]) : chunk;
+    while (buf.length) {
+      if (skip) {
+        const n = Math.min(skip, buf.length);
+        buf = buf.subarray(n);
+        skip -= n;
+        continue;
+      }
+      let pos = 0;
+      if (!inFrame) {
+        if (buf.length < 4) break;
+        const magic = buf.readUInt32LE();
+        if ((magic & 0xfffffff0) === 0x184d2a50) {
+          if (buf.length < 8) break;
+          skip = buf.readUInt32LE(4);
+          buf = buf.subarray(8);
+          seen = true;
+          continue;
+        }
+        if (magic !== ZSTD_FRAME_MAGIC) throw new Error("zstd 帧格式无效");
+        if (buf.length < 5) break;
+        const fhd = buf[4];
+        if (fhd & 0x08) throw new Error("zstd 帧格式无效");
+        const singleSegment = Boolean(fhd & 0x20);
+        checksum = fhd & 0x04;
+        pos = 5 + (singleSegment ? 0 : 1);
+        pos += [0, 1, 2, 4][fhd & 3]; // Dictionary ID
+        pos += [singleSegment ? 1 : 0, 2, 4, 8][fhd >> 6]; // Frame content size
+      }
+      if (buf.length < pos + 3) break;
+      const header = buf.readUIntLE(pos, 3);
+      const type = (header >> 1) & 3;
+      const size = header >>> 3;
+      if (type === 3 || size > 128 * 1024) throw new Error("zstd 块格式无效");
+      const last = header & 1;
+      const end = pos + 3 + (type === 1 ? 1 : size) + (last ? checksum : 0);
+      if (buf.length < end) break;
+      yield buf.subarray(0, end);
+      inFrame = !last;
+      seen = true;
+      buf = buf.subarray(end);
+    }
+    pending = buf;
+  }
+  if (!seen || pending.length || inFrame || skip) throw new Error("zstd 帧数据不完整");
+}
+
+// Consume stream errors directly and keep UTF-8 and JSONL boundaries across frames.
+async function readZstdRows(input, onObject) {
+  let pending = "";
+  async function visit(line) {
+    const trimmed = line.trim();
+    if (trimmed[0] !== "{") return;
+    let parsed;
+    try { parsed = JSON.parse(trimmed); } catch { return; }
+    return onObject(parsed);
+  }
+  for await (const text of input.setEncoding("utf8")) {
+    const lines = text.split("\n");
+    if (lines.length === 1) {
+      pending += text;
+      continue;
+    }
+    lines[0] = pending + lines[0];
+    pending = lines.pop();
+    for (const line of lines) {
+      if (await visit(line) === STOP_JSONL) return true;
+    }
+  }
+  return !!pending && await visit(pending) === STOP_JSONL;
+}
+
 /**
  * Stream a zstd-compressed JSONL file using:
  *   1. Node >= 22.15 built-in `zlib.createZstdDecompress()`
@@ -710,27 +810,17 @@ export async function streamZstdJsonl(filePath, onObject, { forceBackend = null 
 
   const canUseNodeZstd = typeof zlib.createZstdDecompress === "function";
   if ((!forceBackend || forceBackend === "node") && canUseNodeZstd) {
-    const src = fs.createReadStream(filePath);
-    const decomp = zlib.createZstdDecompress();
-    src.on("error", (err) => decomp.destroy(err));
-    const piped = src.pipe(decomp);
-    const rl = readline.createInterface({ input: piped, crlfDelay: Infinity });
+    // Backpressure each block so STOP_JSONL need not parse later frames.
+    const decomp = zlib.createZstdDecompress({ writableHighWaterMark: 1 });
+    const done = pipeline(fs.createReadStream(filePath), splitZstdFrames, decomp).catch(err => err);
     try {
-      for await (const line of rl) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed[0] !== "{") continue;
-        let parsed;
-        try {
-          parsed = JSON.parse(trimmed);
-        } catch {
-          continue;
-        }
-        if (await onObject(parsed) === STOP_JSONL) break;
+      if (!(await readZstdRows(decomp, onObject))) {
+        const error = await done;
+        if (error) throw error;
       }
     } finally {
-      rl.close();
-      src.destroy();
       decomp.destroy();
+      await done;
     }
     return;
   }
@@ -744,36 +834,19 @@ export async function streamZstdJsonl(filePath, onObject, { forceBackend = null 
     child.stderr.on("data", (chunk) => {
       if (stderrBuf.length < 1024) stderrBuf += chunk;
     });
-    const exitPromise = new Promise((resolve, reject) => {
-      child.once("error", reject);
-      child.once("close", (code) => resolve(code));
+    const exit = new Promise(resolve => {
+      child.once("error", resolve);
+      child.once("close", code => resolve(code));
     });
-    const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
-    let iterErr = null;
     try {
-      for await (const line of rl) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed[0] !== "{") continue;
-        let parsed;
-        try {
-          parsed = JSON.parse(trimmed);
-        } catch {
-          continue;
-        }
-        if (await onObject(parsed) === STOP_JSONL) break;
-      }
-    } catch (err) {
-      iterErr = err;
+      if (await readZstdRows(child.stdout, onObject)) return;
+      // EOF on stdout may precede a failing exit. Wait for it on a full read.
+      const code = await exit;
+      if (code instanceof Error) throw code;
+      if (code !== 0) throw new Error(`zstd 解压失败（exit ${code}）：${stderrBuf.trim() || "unknown"}`);
     } finally {
-      rl.close();
-      if (child.exitCode === null && !child.killed) {
-        try { child.kill(); } catch { /* ignore */ }
-      }
-    }
-    const code = await exitPromise;
-    if (iterErr) throw iterErr;
-    if (code && code !== 0) {
-      throw new Error(`zstd 解压失败（exit ${code}）：${stderrBuf.trim() || "unknown"}`);
+      if (child.exitCode === null && !child.killed) child.kill();
+      await exit;
     }
     return;
   }
